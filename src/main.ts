@@ -11,7 +11,7 @@ import { copyGlyph } from "./clipboard-bridge";
 import { getSettings, saveBrowseState } from "./settings-bridge";
 import { renderTabBar } from "./ui/tab-bar";
 import { renderChipBar } from "./ui/chip-bar";
-import { renderGrid } from "./ui/grid";
+import { renderPagedGrid, setBrowsePageHandler } from "./ui/grid";
 import { renderSearchResults } from "./ui/search-results";
 import { renderSearchBar } from "./ui/search-bar";
 import { renderEmpty, renderLoading } from "./ui/empty";
@@ -19,11 +19,14 @@ import { installKeyboardNavigation } from "./keyboard-navigation";
 import type { IconItem, IconType } from "./types";
 
 const DEBOUNCE_MS = 80;
-const SEARCH_RESULT_LIMIT = 36;
+// Engine returns the FULLY SORTED list; grouping + the 36/section cap happen
+// in renderSearchResults. No global cut before grouping (Task 3).
+const SEARCH_FETCH_LIMIT = Number.POSITIVE_INFINITY;
 let searchFilter: IconType | "all" = "all";
 let debounceTimer: number | null = null;
 let copyFeedbackTimer: number | null = null;
 let searchInitialized = false;
+let browsePage = 0;
 
 function ensureSearchInit(): void {
   if (searchInitialized) return;
@@ -74,7 +77,7 @@ function renderContent(): void {
   root.appendChild(
     state.mode === "search"
       ? renderSearchResults(items, searchFilter, onPick)
-      : renderGrid(items, onPick)
+      : renderPagedGrid(items, browsePage, onPick, goToBrowsePage)
   );
 }
 
@@ -113,10 +116,24 @@ function focusSearchInput(): void {
   });
 }
 
+function goToBrowsePage(page: number, focusGlobalIndex: number): void {
+  browsePage = page;
+  renderContent();
+  window.requestAnimationFrame(() => {
+    const cell =
+      document.querySelector<HTMLButtonElement>(`[data-global-index="${focusGlobalIndex}"]`) ??
+      document.querySelector<HTMLButtonElement>("#content .i-cell");
+    if (!cell) return;
+    cell.focus({ preventScroll: true });
+    cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+}
+
 function resetSearchOnPopupOpen(): void {
   // Every open starts from the first view: Emoji → Smileys, empty query.
   // Nothing about the last session (tab, category, search) is carried over.
   cancelPendingSearch();
+  browsePage = 0;
   searchFilter = "all";
   setBrowse("emoji", getDefaultGroup("emoji"));
   setQuery("");
@@ -139,7 +156,7 @@ function scheduleSearch(query: string): void {
     if (getState().query !== query) return;
     ensureSearchInit();
     const results = search(query, {
-      limit: SEARCH_RESULT_LIMIT,
+      limit: SEARCH_FETCH_LIMIT,
       type: searchFilter === "all" ? undefined : searchFilter,
     }) as unknown as IconItem[];
     setState({ results, isLoading: false });
@@ -153,7 +170,10 @@ function onQuery(query: string): void {
   setQuery(query);
 
   if (query.trim() === "") {
-    if (wasSearch) renderChrome(true);
+    if (wasSearch) {
+      browsePage = 0;
+      renderChrome(true);
+    }
     renderContent();
     return;
   }
@@ -191,6 +211,7 @@ function onFilter(filter: IconType | "all"): void {
 
 function onTypeChange(type: IconType): void {
   const groupId = getDefaultGroup(type);
+  browsePage = 0;
   setBrowse(type, groupId);
   void saveBrowseState(type, groupId).catch((error: unknown) => {
     console.warn("[glyphjet] cannot save browse state", error);
@@ -201,6 +222,7 @@ function onTypeChange(type: IconType): void {
 
 function onGroupChange(groupId: string): void {
   const state = getState();
+  browsePage = 0;
   setBrowse(state.currentType, groupId);
   void saveBrowseState(state.currentType, groupId).catch((error: unknown) => {
     console.warn("[glyphjet] cannot save browse state", error);
@@ -211,7 +233,9 @@ function onGroupChange(groupId: string): void {
   // bar back to the first group, which feels broken when the user just
   // scrolled over to pick a later group.
   document.querySelectorAll(".i-chip").forEach((chip) => {
-    chip.classList.toggle("i-chip-active", chip.getAttribute("data-group-id") === groupId);
+    const selected = chip.getAttribute("data-group-id") === groupId;
+    chip.classList.toggle("i-chip-active", selected);
+    chip.setAttribute("aria-pressed", String(selected));
   });
   renderContent();
 }
@@ -269,6 +293,7 @@ async function init(): Promise<void> {
   // lands the caret in search without needing a separate focus event.
   focusSearchInput();
 
+  setBrowsePageHandler(goToBrowsePage);
   installKeyboardNavigation();
 
   document.addEventListener("keydown", (event) => {

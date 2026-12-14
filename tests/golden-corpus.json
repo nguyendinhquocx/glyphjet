@@ -1,0 +1,1405 @@
+{
+  "spec": "SPEC-2026-12-14-glyphjet-optimize Task 1-2 golden corpus",
+  "revision": {
+    "textDataMd5": "5321d2a02a29866e16d2b7dfb0b54862",
+    "textItemCount": 14870,
+    "catalogRevision": "5628685643a1c0ec",
+    "iconFixtureMd5": "2ba300d853c62d88d86aaa5ccaf56c14",
+    "iconFixtureCounts": {
+      "tabler": 1764,
+      "material-symbols": 506
+    },
+    "note": "Text snapshot = src/data.json byte-identical hai repo. Icon snapshot = fixture subset trích deterministic từ output catalog web (generator app scripts/build-golden-fixture.mjs), cùng file ở cả hai repo; khóa bằng catalogRevision + md5 của file fixture."
+  },
+  "idFormats": {
+    "text": "index số trong data.json (đối tượng item trả về tra ngược qua Map identity trong runner)",
+    "icon": "<catalogId>/<localId>"
+  },
+  "queries": [
+    {
+      "q": "robot",
+      "text": {
+        "emoji": {
+          "firstName": "robot",
+          "firstGlyph": "🤖"
+        },
+        "symbol": {
+          "empty": true
+        },
+        "kaomoji": {
+          "empty": true
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "robot"
+        },
+        "material-symbols": {
+          "firstLocalId": "robot"
+        },
+        "allFirst": "material-symbols/robot"
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13641
+          ],
+          "symbol": [],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/robot",
+            "tabler/robot-face",
+            "tabler/robot-off",
+            "tabler/bot-id",
+            "tabler/assembly",
+            "tabler/focus-auto",
+            "tabler/message-chatbot",
+            "tabler/vacuum-cleaner",
+            "tabler/ai",
+            "tabler/ai-agent"
+          ],
+          "material-symbols": [
+            "material-symbols/robot",
+            "material-symbols/robot_2"
+          ]
+        }
+      }
+    },
+    {
+      "q": "copy",
+      "text": {
+        "emoji": {
+          "firstNameIncludes": "copyright"
+        },
+        "symbol": {
+          "min": 1
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "copy"
+        },
+        "material-symbols": {
+          "includes": [
+            "content_copy"
+          ]
+        },
+        "allFirst": "tabler/copy"
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13724
+          ],
+          "symbol": [
+            11145
+          ],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/copy",
+            "tabler/copy-check",
+            "tabler/copy-minus",
+            "tabler/copy-off",
+            "tabler/copy-plus",
+            "tabler/copy-x",
+            "tabler/copyleft",
+            "tabler/copyleft-off",
+            "tabler/copyright",
+            "tabler/copyright-off"
+          ],
+          "material-symbols": [
+            "material-symbols/copy_all",
+            "material-symbols/copyright",
+            "material-symbols/content_copy",
+            "material-symbols/file_copy",
+            "material-symbols/file_copy_off",
+            "material-symbols/folder_copy",
+            "material-symbols/markdown_copy",
+            "material-symbols/video_frame_copy"
+          ]
+        }
+      }
+    },
+    {
+      "q": "search",
+      "text": {
+        "emoji": {
+          "empty": true
+        },
+        "symbol": {
+          "empty": true
+        },
+        "kaomoji": {
+          "empty": true
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "search"
+        },
+        "material-symbols": {
+          "firstLocalId": "search"
+        },
+        "allFirst": "material-symbols/search"
+      },
+      "top10": {
+        "text": {
+          "emoji": [],
+          "symbol": [],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/search",
+            "tabler/search-off",
+            "tabler/adjustments-search",
+            "tabler/basket-search",
+            "tabler/bell-search",
+            "tabler/calendar-search",
+            "tabler/camera-search",
+            "tabler/clipboard-search",
+            "tabler/clock-search",
+            "tabler/cloud-search"
+          ],
+          "material-symbols": [
+            "material-symbols/search",
+            "material-symbols/search_activity",
+            "material-symbols/search_check",
+            "material-symbols/search_check_2",
+            "material-symbols/search_gear",
+            "material-symbols/search_hands_free",
+            "material-symbols/search_insights",
+            "material-symbols/search_off",
+            "material-symbols/bluetooth_searching",
+            "material-symbols/category_search"
+          ]
+        }
+      }
+    },
+    {
+      "q": "cop",
+      "text": {
+        "emoji": {
+          "min": 1
+        }
+      },
+      "icon": {
+        "tabler": {
+          "includes": [
+            "copy"
+          ]
+        },
+        "material-symbols": {
+          "includes": [
+            "content_copy"
+          ]
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13724
+          ],
+          "symbol": [
+            11145,
+            11295,
+            12694
+          ],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/copy",
+            "tabler/copy-check",
+            "tabler/copy-minus",
+            "tabler/copy-off",
+            "tabler/copy-plus",
+            "tabler/copy-x",
+            "tabler/copyleft",
+            "tabler/copyleft-off",
+            "tabler/copyright",
+            "tabler/copyright-off"
+          ],
+          "material-symbols": [
+            "material-symbols/copy_all",
+            "material-symbols/copyright",
+            "material-symbols/content_copy",
+            "material-symbols/file_copy",
+            "material-symbols/file_copy_off",
+            "material-symbols/folder_copy",
+            "material-symbols/markdown_copy",
+            "material-symbols/video_frame_copy"
+          ]
+        }
+      }
+    },
+    {
+      "q": "heart",
+      "text": {
+        "emoji": {
+          "firstNameIncludes": "heart"
+        },
+        "symbol": {
+          "firstNameIncludes": "HEART"
+        },
+        "kaomoji": {
+          "firstName": "love"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "heart"
+        },
+        "material-symbols": {
+          "includes": [
+            "heart_broken"
+          ]
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13533,
+            13607,
+            13623,
+            13629,
+            13634,
+            13637,
+            13639,
+            13666,
+            13675,
+            13680
+          ],
+          "symbol": [
+            11440,
+            11625,
+            11975,
+            10708,
+            10723,
+            10783,
+            11564,
+            10699,
+            10782,
+            11357
+          ],
+          "kaomoji": [
+            17,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/heart",
+            "tabler/heart-bitcoin",
+            "tabler/heart-bolt",
+            "tabler/heart-broken",
+            "tabler/heart-cancel",
+            "tabler/heart-check",
+            "tabler/heart-code",
+            "tabler/heart-cog",
+            "tabler/heart-discount",
+            "tabler/heart-dollar"
+          ],
+          "material-symbols": [
+            "material-symbols/heart_broken",
+            "material-symbols/heart_check",
+            "material-symbols/heart_minus",
+            "material-symbols/heart_plus",
+            "material-symbols/heart_smile",
+            "material-symbols/bookmark_heart",
+            "material-symbols/dine_heart",
+            "material-symbols/ecg_heart",
+            "material-symbols/monitor_heart",
+            "material-symbols/mood_heart"
+          ]
+        }
+      }
+    },
+    {
+      "q": "haert",
+      "text": {
+        "emoji": {
+          "min": 3
+        },
+        "symbol": {
+          "min": 1
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "heart"
+        },
+        "material-symbols": {
+          "empty": true
+        }
+      },
+      "note": "material: khong co localId trong cua so do dai +-2 gan haert (heart_broken dai 12 bi prune) -> empty dung hop dong",
+      "top10": {
+        "text": {
+          "emoji": [
+            13463,
+            14865,
+            13533,
+            13607,
+            13612,
+            13614,
+            13620,
+            13623,
+            13629,
+            13634
+          ],
+          "symbol": [
+            11357,
+            11180,
+            11355,
+            11356,
+            11440,
+            11625,
+            12352,
+            11564,
+            11975,
+            12353
+          ],
+          "kaomoji": [
+            17,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/heart",
+            "tabler/heart-bitcoin",
+            "tabler/heart-bolt",
+            "tabler/heart-broken",
+            "tabler/heart-cancel",
+            "tabler/heart-check",
+            "tabler/heart-code",
+            "tabler/heart-cog",
+            "tabler/heart-discount",
+            "tabler/heart-dollar"
+          ],
+          "material-symbols": []
+        }
+      }
+    },
+    {
+      "q": "arrow right",
+      "text": {
+        "emoji": {
+          "min": 1
+        },
+        "symbol": {
+          "firstNameIncludes": "ARROW"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "arrow-right"
+        },
+        "material-symbols": {
+          "firstLocalId": "arrow_right"
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13866,
+            13890,
+            13739,
+            13804,
+            13806,
+            13867,
+            13868,
+            13869,
+            13289,
+            13342
+          ],
+          "symbol": [
+            9894,
+            10130,
+            9898,
+            10209,
+            9903,
+            9904,
+            9905,
+            9906,
+            9907,
+            9908
+          ],
+          "kaomoji": [
+            1375,
+            2747,
+            1833,
+            3801,
+            2532,
+            4718,
+            2533,
+            6049,
+            2534,
+            6050
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/arrow-right",
+            "tabler/arrow-autofit-right",
+            "tabler/arrow-badge-right",
+            "tabler/arrow-bar-right",
+            "tabler/arrow-bear-right",
+            "tabler/arrow-bear-right-2",
+            "tabler/arrow-big-right",
+            "tabler/arrow-big-right-line",
+            "tabler/arrow-big-right-lines",
+            "tabler/arrow-curve-right"
+          ],
+          "material-symbols": [
+            "material-symbols/arrow_right",
+            "material-symbols/arrow_right_alt",
+            "material-symbols/arrow_circle_right",
+            "material-symbols/arrow_top_right",
+            "material-symbols/arrows_left_right_circle",
+            "material-symbols/filter_arrow_right",
+            "material-symbols/keyboard_arrow_right",
+            "material-symbols/mobile_arrow_right",
+            "material-symbols/subdirectory_arrow_right",
+            "material-symbols/keyboard_double_arrow_right"
+          ]
+        }
+      }
+    },
+    {
+      "q": "add comment",
+      "text": {
+        "emoji": {
+          "empty": true
+        }
+      },
+      "icon": {
+        "tabler": {
+          "includes": [
+            "message-plus"
+          ]
+        },
+        "material-symbols": {
+          "firstLocalId": "add_comment"
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [],
+          "symbol": [
+            11078
+          ],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/message-plus",
+            "tabler/address-book",
+            "tabler/bubble",
+            "tabler/address-book-off",
+            "tabler/message",
+            "tabler/layout-grid-add",
+            "tabler/message-circle",
+            "tabler/brand-disqus",
+            "tabler/playlist-add",
+            "tabler/bubble-minus"
+          ],
+          "material-symbols": [
+            "material-symbols/add_comment",
+            "material-symbols/add",
+            "material-symbols/comment",
+            "material-symbols/add_2",
+            "material-symbols/comment_bank",
+            "material-symbols/add_a_photo",
+            "material-symbols/comments_disabled",
+            "material-symbols/add_ad",
+            "material-symbols/add_alert",
+            "material-symbols/mode_comment"
+          ]
+        }
+      }
+    },
+    {
+      "q": "tabler/home",
+      "text": {
+        "emoji": {
+          "empty": true
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "home"
+        },
+        "material-symbols": {
+          "includes": [
+            "home"
+          ],
+          "notFirst": true
+        },
+        "allFirst": "tabler/home"
+      },
+      "top10": {
+        "text": {
+          "emoji": [],
+          "symbol": [],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/home",
+            "tabler/brand-tabler",
+            "tabler/home-2",
+            "tabler/home-bitcoin",
+            "tabler/home-bolt",
+            "tabler/home-cancel",
+            "tabler/home-check",
+            "tabler/home-cog",
+            "tabler/home-dollar",
+            "tabler/home-dot"
+          ],
+          "material-symbols": [
+            "material-symbols/home",
+            "material-symbols/home_and_garden",
+            "material-symbols/home_app_logo",
+            "material-symbols/home_health",
+            "material-symbols/home_improvement_and_tools",
+            "material-symbols/home_iot_device",
+            "material-symbols/home_max",
+            "material-symbols/home_max_dots",
+            "material-symbols/home_mini",
+            "material-symbols/home_pin"
+          ]
+        }
+      }
+    },
+    {
+      "q": "hinh tron",
+      "text": {
+        "emoji": {
+          "firstNameIncludes": "circle"
+        },
+        "symbol": {
+          "firstNameIncludes": "CIRCLE"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "circle"
+        },
+        "material-symbols": {
+          "firstLocalId": "circle"
+        },
+        "allFirst": "material-symbols/circle"
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13702,
+            13720,
+            13754,
+            13758,
+            13834,
+            13849,
+            13855,
+            13900,
+            13910,
+            13708
+          ],
+          "symbol": [
+            10887,
+            10911,
+            10912,
+            10913,
+            10914,
+            10915,
+            10916,
+            10917,
+            10920,
+            10921
+          ],
+          "kaomoji": [
+            1603,
+            1604,
+            2104,
+            2116,
+            2122,
+            2126,
+            3218,
+            3219,
+            3225,
+            3227
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/circle",
+            "tabler/circle-arrow-down",
+            "tabler/circle-arrow-down-left",
+            "tabler/circle-arrow-down-right",
+            "tabler/circle-arrow-left",
+            "tabler/circle-arrow-right",
+            "tabler/circle-arrow-up",
+            "tabler/circle-arrow-up-left",
+            "tabler/circle-arrow-up-right",
+            "tabler/circle-asterisk"
+          ],
+          "material-symbols": [
+            "material-symbols/circle",
+            "material-symbols/circle_circle",
+            "material-symbols/circle_notifications",
+            "material-symbols/circles",
+            "material-symbols/circles_ext",
+            "material-symbols/account_circle",
+            "material-symbols/account_circle_off",
+            "material-symbols/add_circle",
+            "material-symbols/arrow_circle_down",
+            "material-symbols/arrow_circle_left"
+          ]
+        }
+      }
+    },
+    {
+      "q": "mui ten",
+      "text": {
+        "emoji": {
+          "firstNameIncludes": "arrow"
+        },
+        "symbol": {
+          "firstNameIncludes": "ARROW"
+        },
+        "kaomoji": {
+          "min": 1
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalIdIncludes": "arrow"
+        },
+        "material-symbols": {
+          "firstLocalIdIncludes": "arrow"
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13289,
+            13342,
+            13413,
+            13606,
+            13699,
+            13722,
+            13725,
+            13737,
+            13738,
+            13739
+          ],
+          "symbol": [
+            9886,
+            9887,
+            9888,
+            9889,
+            9890,
+            9891,
+            9892,
+            9893,
+            9894,
+            9895
+          ],
+          "kaomoji": [
+            2747,
+            3801,
+            4718,
+            6049,
+            6050,
+            6051,
+            6054,
+            6059,
+            6062,
+            6068
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/arrow-autofit-content",
+            "tabler/arrow-autofit-down",
+            "tabler/arrow-autofit-height",
+            "tabler/arrow-autofit-left",
+            "tabler/arrow-autofit-right",
+            "tabler/arrow-autofit-up",
+            "tabler/arrow-autofit-width",
+            "tabler/arrow-back",
+            "tabler/arrow-back-up",
+            "tabler/arrow-back-up-double"
+          ],
+          "material-symbols": [
+            "material-symbols/arrow_and_edge",
+            "material-symbols/arrow_back",
+            "material-symbols/arrow_back_2",
+            "material-symbols/arrow_back_ios",
+            "material-symbols/arrow_back_ios_new",
+            "material-symbols/arrow_circle_down",
+            "material-symbols/arrow_circle_left",
+            "material-symbols/arrow_circle_right",
+            "material-symbols/arrow_circle_up",
+            "material-symbols/arrow_cool_down"
+          ]
+        }
+      }
+    },
+    {
+      "q": "trai tim",
+      "text": {
+        "emoji": {
+          "firstNameIncludes": "heart"
+        },
+        "symbol": {
+          "firstNameIncludes": "HEART"
+        },
+        "kaomoji": {
+          "firstName": "love"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "heart"
+        },
+        "material-symbols": {
+          "includes": [
+            "heart_broken"
+          ]
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13533,
+            13607,
+            13623,
+            13629,
+            13634,
+            13637,
+            13639,
+            13666,
+            13675,
+            13680
+          ],
+          "symbol": [
+            11440,
+            11625,
+            11975,
+            10708,
+            10723,
+            10783,
+            11564,
+            10699,
+            10782,
+            11357
+          ],
+          "kaomoji": [
+            17,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/heart",
+            "tabler/heart-bitcoin",
+            "tabler/heart-bolt",
+            "tabler/heart-broken",
+            "tabler/heart-cancel",
+            "tabler/heart-check",
+            "tabler/heart-code",
+            "tabler/heart-cog",
+            "tabler/heart-discount",
+            "tabler/heart-dollar"
+          ],
+          "material-symbols": [
+            "material-symbols/heart_broken",
+            "material-symbols/heart_check",
+            "material-symbols/heart_minus",
+            "material-symbols/heart_plus",
+            "material-symbols/heart_smile",
+            "material-symbols/bookmark_heart",
+            "material-symbols/dine_heart",
+            "material-symbols/ecg_heart",
+            "material-symbols/monitor_heart",
+            "material-symbols/mood_heart"
+          ]
+        }
+      }
+    },
+    {
+      "q": "hình tròn circle",
+      "text": {
+        "emoji": {
+          "firstNameIncludes": "circle"
+        },
+        "symbol": {
+          "firstNameIncludes": "CIRCLE"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "circle"
+        },
+        "material-symbols": {
+          "firstLocalId": "circle"
+        },
+        "allFirst": "material-symbols/circle"
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13702,
+            13720,
+            13754,
+            13758,
+            13834,
+            13849,
+            13855,
+            13900,
+            13910,
+            13708
+          ],
+          "symbol": [
+            10887,
+            10911,
+            10912,
+            10913,
+            10914,
+            10915,
+            10916,
+            10917,
+            10920,
+            10921
+          ],
+          "kaomoji": [
+            1603,
+            1604,
+            2104,
+            2116,
+            2122,
+            2126,
+            3218,
+            3219,
+            3225,
+            3227
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/circle",
+            "tabler/circle-arrow-down",
+            "tabler/circle-arrow-down-left",
+            "tabler/circle-arrow-down-right",
+            "tabler/circle-arrow-left",
+            "tabler/circle-arrow-right",
+            "tabler/circle-arrow-up",
+            "tabler/circle-arrow-up-left",
+            "tabler/circle-arrow-up-right",
+            "tabler/circle-asterisk"
+          ],
+          "material-symbols": [
+            "material-symbols/circle",
+            "material-symbols/circle_circle",
+            "material-symbols/circle_notifications",
+            "material-symbols/circles",
+            "material-symbols/circles_ext",
+            "material-symbols/account_circle",
+            "material-symbols/account_circle_off",
+            "material-symbols/add_circle",
+            "material-symbols/arrow_circle_down",
+            "material-symbols/arrow_circle_left"
+          ]
+        }
+      }
+    },
+    {
+      "q": "smile cat",
+      "text": {
+        "emoji": {
+          "firstName": "cat with wry smile",
+          "firstGlyph": "😼"
+        },
+        "kaomoji": {
+          "firstName": "cat"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "includes": [
+            "cat",
+            "mood-smile"
+          ]
+        },
+        "material-symbols": {
+          "includes": [
+            "heart_smile"
+          ]
+        }
+      },
+      "note": "material khong co item cat that; \"category\" thang heart_smile o tie-break localId (cung lop/coverage/rank) nen chi khoa includes",
+      "top10": {
+        "text": {
+          "emoji": [
+            13538,
+            12985,
+            12994,
+            12995,
+            13537,
+            13545,
+            13592,
+            13593,
+            13613,
+            13654
+          ],
+          "symbol": [
+            12491
+          ],
+          "kaomoji": [
+            2,
+            1176,
+            3,
+            1177,
+            4,
+            1178,
+            5,
+            1253,
+            28,
+            1254
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/calendar-smile",
+            "tabler/cat",
+            "tabler/category",
+            "tabler/clipboard-smile",
+            "tabler/category-2",
+            "tabler/database-smile",
+            "tabler/category-minus",
+            "tabler/file-smile",
+            "tabler/category-plus",
+            "tabler/mood-smile"
+          ],
+          "material-symbols": [
+            "material-symbols/category",
+            "material-symbols/heart_smile",
+            "material-symbols/category_search"
+          ]
+        }
+      }
+    },
+    {
+      "q": "family photo",
+      "text": {
+        "emoji": {
+          "min": 1
+        },
+        "symbol": {
+          "empty": true
+        },
+        "kaomoji": {
+          "empty": true
+        }
+      },
+      "icon": {
+        "tabler": {
+          "includes": [
+            "photo"
+          ]
+        },
+        "material-symbols": {
+          "includes": [
+            "photo"
+          ]
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            14304,
+            14311,
+            14313,
+            14316,
+            14318,
+            14321,
+            14323,
+            14326,
+            14328,
+            14331
+          ],
+          "symbol": [],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/photo",
+            "tabler/photo-ai",
+            "tabler/photo-alt",
+            "tabler/photo-bitcoin",
+            "tabler/photo-bolt",
+            "tabler/photo-cancel",
+            "tabler/photo-check",
+            "tabler/photo-circle",
+            "tabler/photo-circle-minus",
+            "tabler/photo-circle-plus"
+          ],
+          "material-symbols": [
+            "material-symbols/family_group",
+            "material-symbols/photo",
+            "material-symbols/family_history",
+            "material-symbols/photo_album",
+            "material-symbols/family_home",
+            "material-symbols/photo_auto_merge",
+            "material-symbols/family_link",
+            "material-symbols/photo_camera",
+            "material-symbols/family_restroom",
+            "material-symbols/photo_camera_back"
+          ]
+        }
+      }
+    },
+    {
+      "q": "x",
+      "text": {
+        "emoji": {
+          "empty": true
+        },
+        "symbol": {
+          "empty": true
+        },
+        "kaomoji": {
+          "empty": true
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "x"
+        },
+        "material-symbols": {
+          "empty": true
+        },
+        "allFirst": "tabler/x"
+      },
+      "top10": {
+        "text": {
+          "emoji": [],
+          "symbol": [],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/x"
+          ],
+          "material-symbols": []
+        }
+      }
+    },
+    {
+      "q": "the",
+      "text": {
+        "emoji": {
+          "empty": true
+        },
+        "symbol": {
+          "empty": true
+        },
+        "kaomoji": {
+          "empty": true
+        }
+      },
+      "icon": {
+        "material-symbols": {
+          "includes": [
+            "follow_the_signs"
+          ]
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [],
+          "symbol": [],
+          "kaomoji": []
+        },
+        "icon": {
+          "tabler": [
+            "tabler/theater",
+            "tabler/thermometer",
+            "tabler/masks-theater",
+            "tabler/masks-theater-off",
+            "tabler/physotherapist",
+            "tabler/ticket",
+            "tabler/massage",
+            "tabler/sun-high",
+            "tabler/sun-low",
+            "tabler/sun-wind"
+          ],
+          "material-symbols": [
+            "material-symbols/theater_comedy",
+            "material-symbols/theaters",
+            "material-symbols/thermometer",
+            "material-symbols/thermometer_add",
+            "material-symbols/thermometer_alert",
+            "material-symbols/thermometer_gain",
+            "material-symbols/thermometer_loss",
+            "material-symbols/thermometer_minus",
+            "material-symbols/thermostat",
+            "material-symbols/thermostat_arrow_down"
+          ]
+        }
+      }
+    },
+    {
+      "q": "the kitty",
+      "text": {
+        "emoji": {
+          "firstNameIncludes": "cat"
+        },
+        "kaomoji": {
+          "firstName": "cat"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "includes": [
+            "cat"
+          ]
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            12985,
+            12994,
+            12995,
+            13537,
+            13538,
+            13545,
+            13592,
+            13593,
+            13613,
+            13654
+          ],
+          "symbol": [],
+          "kaomoji": [
+            2,
+            3,
+            4,
+            5,
+            28,
+            51,
+            52,
+            53,
+            54,
+            55
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/cat",
+            "tabler/theater",
+            "tabler/thermometer",
+            "tabler/masks-theater",
+            "tabler/masks-theater-off",
+            "tabler/physotherapist",
+            "tabler/ticket",
+            "tabler/massage",
+            "tabler/sun-high",
+            "tabler/sun-low"
+          ],
+          "material-symbols": [
+            "material-symbols/theater_comedy",
+            "material-symbols/theaters",
+            "material-symbols/thermometer",
+            "material-symbols/thermometer_add",
+            "material-symbols/thermometer_alert",
+            "material-symbols/thermometer_gain",
+            "material-symbols/thermometer_loss",
+            "material-symbols/thermometer_minus",
+            "material-symbols/thermostat",
+            "material-symbols/thermostat_arrow_down"
+          ]
+        }
+      }
+    },
+    {
+      "q": "xin mui ten nhe",
+      "text": {
+        "emoji": {
+          "firstNameIncludes": "arrow"
+        },
+        "symbol": {
+          "firstNameIncludes": "ARROW"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalIdIncludes": "arrow"
+        },
+        "material-symbols": {
+          "firstLocalIdIncludes": "arrow"
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            13289,
+            13342,
+            13413,
+            13606,
+            13699,
+            13722,
+            13725,
+            13737,
+            13738,
+            13739
+          ],
+          "symbol": [
+            9886,
+            9887,
+            9888,
+            9889,
+            9890,
+            9891,
+            9892,
+            9893,
+            9894,
+            9895
+          ],
+          "kaomoji": [
+            2747,
+            3801,
+            4718,
+            6049,
+            6050,
+            6051,
+            6054,
+            6059,
+            6062,
+            6068
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/arrow-autofit-content",
+            "tabler/brand-xing",
+            "tabler/arrow-autofit-down",
+            "tabler/arrow-autofit-height",
+            "tabler/arrow-autofit-left",
+            "tabler/arrow-autofit-right",
+            "tabler/arrow-autofit-up",
+            "tabler/arrow-autofit-width",
+            "tabler/arrow-back",
+            "tabler/arrow-back-up"
+          ],
+          "material-symbols": [
+            "material-symbols/arrow_and_edge",
+            "material-symbols/arrow_back",
+            "material-symbols/arrow_back_2",
+            "material-symbols/arrow_back_ios",
+            "material-symbols/arrow_back_ios_new",
+            "material-symbols/arrow_circle_down",
+            "material-symbols/arrow_circle_left",
+            "material-symbols/arrow_circle_right",
+            "material-symbols/arrow_circle_up",
+            "material-symbols/arrow_cool_down"
+          ]
+        }
+      }
+    },
+    {
+      "q": "cat cat",
+      "text": {
+        "emoji": {
+          "firstName": "cat",
+          "firstGlyph": "🐈"
+        },
+        "kaomoji": {
+          "firstName": "cat"
+        }
+      },
+      "icon": {
+        "tabler": {
+          "firstLocalId": "cat"
+        }
+      },
+      "top10": {
+        "text": {
+          "emoji": [
+            12994,
+            12985,
+            12995,
+            13537,
+            13538,
+            13545,
+            13592,
+            13593,
+            13613,
+            13654
+          ],
+          "symbol": [],
+          "kaomoji": [
+            2,
+            3,
+            4,
+            5,
+            28,
+            51,
+            52,
+            53,
+            54,
+            55
+          ]
+        },
+        "icon": {
+          "tabler": [
+            "tabler/cat",
+            "tabler/category",
+            "tabler/category-2",
+            "tabler/category-minus",
+            "tabler/category-plus",
+            "tabler/cross",
+            "tabler/library",
+            "tabler/list-letters",
+            "tabler/paw",
+            "tabler/pokeball"
+          ],
+          "material-symbols": [
+            "material-symbols/category",
+            "material-symbols/category_search"
+          ]
+        }
+      }
+    }
+  ]
+}

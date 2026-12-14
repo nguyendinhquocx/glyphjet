@@ -2,9 +2,9 @@
   --bg: #ffffff;
   --surface: #f7f7f8;
   --active: #f7f7f8;
-  --hover: #f3f3f4;
+  --hover: #ededee;
   --border: #e7e7e9;
-  --text: #1d1d1f;
+  --text: #111111;
   --text-soft: #6b6b70;
   --text-muted: #9a9aa0;
   --radius: 16px;
@@ -74,17 +74,11 @@ input { font: inherit; }
   overflow-y: auto;
   overflow-x: hidden;
   padding: 8px 14px 14px;
-  scrollbar-color: #c8c8cc transparent;
-  scrollbar-width: thin;
+  /* D4: scrollbar hidden visually, scrolling (wheel/keys/scrollIntoView) intact. */
+  scrollbar-width: none;
 }
 
-#content::-webkit-scrollbar { width: 8px; }
-#content::-webkit-scrollbar-thumb {
-  background: #c8c8cc;
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background-clip: content-box;
-}
+#content::-webkit-scrollbar { display: none; }
 
 .sr-only {
   position: absolute;
@@ -106,15 +100,16 @@ input { font: inherit; }
   color: var(--text);
   font-size: 14px;
   line-height: 44px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 0;
   border-radius: 18px;
   outline: none;
   caret-color: var(--text);
 }
 
 .i-search-input::placeholder { color: var(--text-muted); }
-.i-search-input:focus { border-color: var(--border); }
+/* D2: no border/ring — focus shifts the fill exactly one step (surface -> hover). */
+.i-search-input:focus { background: var(--hover); }
 
 .i-filter-row {
   display: flex;
@@ -135,14 +130,15 @@ input { font: inherit; }
 
 .i-filter {
   padding: 0 12px;
-  background: var(--surface);
   border-radius: 999px;
   font-size: 13px;
 }
 
+/* D3: selected = bold + main text on transparent; keyboard focus keeps its
+   own :focus-visible outline cue (below), never the selected styling. */
 .i-filter-active {
   color: var(--text);
-  background: var(--active);
+  background: transparent;
   font-weight: 600;
 }
 
@@ -161,7 +157,7 @@ input { font: inherit; }
 
 .i-tab-active {
   color: var(--text);
-  background: var(--active);
+  background: transparent;
   font-weight: 600;
 }
 
@@ -181,7 +177,7 @@ input { font: inherit; }
   min-height: 32px;
   padding: 0 11px;
   color: var(--text-soft);
-  background: var(--surface);
+  background: transparent;
   border-radius: 999px;
   font-size: 12px;
   white-space: nowrap;
@@ -189,7 +185,7 @@ input { font: inherit; }
 
 .i-chip-active {
   color: var(--text);
-  background: var(--active);
+  background: transparent;
   font-weight: 600;
 }
 
@@ -277,6 +273,47 @@ input { font: inherit; }
   font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
+}
+
+/* Browse pager (Task 5): text buttons, hint-style — visible page position. */
+.i-pager {
+  /* Sticky at the bottom of the scroll viewport: page position stays visible
+     without scrolling past 120 cells ("Trang x/y nhìn thấy"). */
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 2px 10px;
+  background: var(--bg);
+}
+
+.i-pager-btn {
+  min-height: 32px;
+  padding: 0 14px;
+  color: var(--text-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.i-pager-btn:not(:disabled):hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.i-pager-btn:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.i-pager-label {
+  font-size: 12px;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .i-empty {
