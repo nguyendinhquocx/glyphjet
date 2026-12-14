@@ -85,5 +85,42 @@ if (hasCatalog) {
   }
 }
 
+// Icons THẬT sau sync (public/icons/index.json — output của sync_icons.py,
+// gitignored; CI không có file này thì SKIP chứ không FAIL). Cách build
+// chunk giống hệt runtime icon-catalog.ts: sub-index `<catalog>#NN` theo
+// lát 1000 doc, search qua đúng searchCatalogs production.
+const REAL_ICON_INDEX = resolve(ROOT, "public/icons/index.json");
+if (hasCatalog && existsSync(REAL_ICON_INDEX)) {
+  const compact = JSON.parse(readFileSync(REAL_ICON_INDEX, "utf-8"));
+  const byCatalog = new Map();
+  for (const row of compact.items) {
+    const doc = { localId: row[2], searchText: row[3], name: row[2] };
+    if (!byCatalog.has(row[0])) byCatalog.set(row[0], []);
+    byCatalog.get(row[0]).push(doc);
+  }
+  const chunkIdsByCatalog = new Map();
+  for (const [catalogId, docs] of byCatalog) {
+    docs.sort((a, b) => a.localId.localeCompare(b.localId));
+    const ids = [];
+    for (let start = 0, n = 0; start < docs.length; start += 1000, n += 1) {
+      const chunkId = `${catalogId}#${String(n).padStart(2, "0")}`;
+      initCatalogIndex(chunkId, docs.slice(start, start + 1000));
+      ids.push(chunkId);
+    }
+    chunkIdsByCatalog.set(catalogId, ids);
+    console.log(`real icon index ${catalogId}: ${docs.length} docs in ${ids.length} chunks`);
+  }
+  const realAll = [...chunkIdsByCatalog.values()].flat();
+  console.log("\n=== ICON profile THẬT (sau sync, chunked như runtime) ===");
+  for (const q of [...QUERIES, "search", "copy", "robot"]) {
+    allOk = bench(`icon-real/all "${q}"`, () => searchCatalogs(q, realAll, 120)) && allOk;
+  }
+  for (const q of ["search", "copy", "haert", "zzqqx"]) {
+    allOk = bench(`icon-real/tabler "${q}"`, () => searchCatalogs(q, chunkIdsByCatalog.get("tabler"), 120)) && allOk;
+  }
+} else {
+  console.log("\nicon-real: SKIP (chua chay sync_icons — file public/icons/index.json khong ton tai)");
+}
+
 console.log(`\n=== Summary ===\np95 <= ${P95_LIMIT_MS}ms all profiles: ${allOk ? "PASS" : "FAIL"}`);
 process.exit(allOk ? 0 : 1);

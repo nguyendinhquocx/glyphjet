@@ -1,5 +1,7 @@
-// main.ts — UI state machine. Search input chỉ remount khi đổi browse/search mode,
-// không bị hủy sau từng keystroke.
+// main.ts — UI state machine. Ba view Timer | Icons | Glyphs (đợt 2):
+// thanh view trên cùng, mỗi picker một ô search/query riêng, Timer không
+// ô search. Search input chỉ remount khi đổi browse/search mode, không bị
+// hủy sau từng keystroke.
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -8,15 +10,50 @@ import { getDefaultGroup, getGroups, getItemsInGroup } from "./taxonomy";
 import { initSearch, search, type SearchItem } from "./search";
 import { getState, setBrowse, setQuery, setState } from "./state";
 import { copyGlyph } from "./clipboard-bridge";
-import { getSettings, saveBrowseState } from "./settings-bridge";
+import { getSettings, saveBrowseState, savePickerView, savePinOnOpen } from "./settings-bridge";
 import { renderTabBar } from "./ui/tab-bar";
 import { renderChipBar } from "./ui/chip-bar";
-import { renderPagedGrid, setBrowsePageHandler } from "./ui/grid";
+import { renderPagedGrid, setBrowsePageHandler, setIconPageHandler } from "./ui/grid";
 import { renderSearchResults } from "./ui/search-results";
 import { renderSearchBar } from "./ui/search-bar";
 import { renderEmpty, renderLoading } from "./ui/empty";
 import { installKeyboardNavigation } from "./keyboard-navigation";
-import type { IconItem, IconType } from "./types";
+import { renderViewBar, updateTimerTabLabel } from "./ui/view-bar";
+import {
+  renderIconsChrome,
+  renderIconGridPaged,
+  markIconSourceSelected,
+} from "./ui/icon-grid";
+import { renderIconModal, type IconModalHandle } from "./ui/icon-modal";
+import { renderTimerView, updateTimerView, focusTimerActionButton } from "./ui/timer-view";
+import {
+  browseIconEntries,
+  buildIconCopyText,
+  ensureIconCatalogLoaded,
+  fetchSvgText,
+  getIconEntryByStableId,
+  resetIconCatalogLoad,
+  searchIconEntries,
+  stableIconId,
+  type IconEntry,
+  type IconSourceFilter,
+  type IconVariantId,
+  type SvgCopyParams,
+} from "./icon-catalog";
+import { createCopySequencer } from "./copy-queue";
+import {
+  clampElapsed,
+  createTimerState,
+  elapsedAt,
+  formatTimerMain,
+  isTimerRunning,
+  resetTimer,
+  settleTimerAtCap,
+  timerActionLabel,
+  timerTabLabel,
+  toggleTimer,
+} from "./timer";
+import type { AppView, IconItem, IconType, PickerView } from "./types";
 
 const DEBOUNCE_MS = 80;
 // Engine returns the FULLY SORTED list; grouping + the 36/section cap happen
@@ -27,6 +64,28 @@ let debounceTimer: number | null = null;
 let copyFeedbackTimer: number | null = null;
 let searchInitialized = false;
 let browsePage = 0;
+
+// ---- View machine (đợt 2) ----
+let activeView: AppView = "glyphs";
+let lastPickerView: PickerView = "glyphs";
+let pinOnOpen = true;
+let initialized = false;
+let pendingShow = false;
+let devLandingOverride: AppView | null = null;
+
+// ---- Icons view state (query/filter riêng từng picker) ----
+let iconQuery = "";
+let iconSource: IconSourceFilter = "all";
+let iconsPage = 0;
+let iconLoadState: "idle" | "loading" | "ready" | "error" = "idle";
+let iconSearchTimer: number | null = null;
+let iconSearchToken = 0;
+let modalState: { entry: IconEntry; cell: HTMLButtonElement; handle: IconModalHandle } | null = null;
+const copySequencer = createCopySequencer();
+
+// ---- Timer state ----
+const timerState = createTimerState();
+let timerRaf: number | null = null;
 
 function ensureSearchInit(): void {
   if (searchInitialized) return;
@@ -51,6 +110,23 @@ function renderContent(): void {
   const root = document.getElementById("content");
   if (!root) return;
   root.replaceChildren();
+
+  if (activeView === "timer") {
+    root.appendChild(
+      renderTimerView({
+        timeText: formatTimerMain(elapsedAt(timerState, Date.now())),
+        actionLabel: timerActionLabel(timerState, Date.now()),
+        pinOnOpen,
+        onToggleRun: toggleTimerFromUI,
+        onPinChange: onPinChange,
+      }).root
+    );
+    return;
+  }
+  if (activeView === "icons") {
+    renderIconsContentInto(root);
+    return;
+  }
 
   const state = getState();
   if (state.isLoading) {
@@ -81,27 +157,114 @@ function renderContent(): void {
   );
 }
 
+function clearIconsPager(): void {
+  document.getElementById("icons-pager-slot")?.replaceChildren();
+}
+
+function renderIconsContentInto(root: HTMLElement): void {
+  if (iconLoadState === "idle" || iconLoadState === "loading") {
+    clearIconsPager();
+    ensureIconsLoading();
+    const loading = document.createElement("div");
+    loading.className = "i-empty i-loading";
+    loading.textContent = "Loading icon catalog…";
+    root.appendChild(loading);
+    return;
+  }
+  if (iconLoadState === "error") {
+    clearIconsPager();
+    const box = document.createElement("div");
+    box.className = "i-empty";
+    const text = document.createElement("div");
+    text.textContent = "Icon catalog could not be loaded.";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "i-retry-btn";
+    retry.textContent = "Retry";
+    retry.addEventListener("click", () => {
+      resetIconCatalogLoad();
+      iconLoadState = "idle";
+      // Qua renderIconsContent (xoá root trước) — gọi thẳng bản Into sẽ
+      // append loading xuống dưới error cũ và giữ nút Retry cũ.
+      renderIconsContent();
+    });
+    box.append(text, retry);
+    root.appendChild(box);
+    return;
+  }
+
+  const entries =
+    iconQuery.trim() === ""
+      ? browseIconEntries(iconSource)
+      : searchIconEntries(iconQuery, iconSource);
+  if (entries.length === 0) {
+    clearIconsPager();
+    root.appendChild(
+      renderEmpty(
+        iconQuery.trim() === "" ? "No icons found" : `No icons found for "${iconQuery}"`
+      )
+    );
+    return;
+  }
+  root.appendChild(renderIconGridPaged(entries, iconsPage, onIconPick, goToIconPage));
+}
+
+function renderIconsContent(): void {
+  if (activeView !== "icons") return;
+  const root = document.getElementById("content");
+  if (!root) return;
+  root.replaceChildren();
+  renderIconsContentInto(root);
+}
+
+function ensureIconsLoading(): void {
+  if (iconLoadState !== "idle") return;
+  iconLoadState = "loading";
+  void ensureIconCatalogLoaded()
+    .then(() => {
+      iconLoadState = "ready";
+      // Query/filter mới nhất tự re-run khi build xong, không cần gõ thêm phím.
+      renderIconsContent();
+    })
+    .catch((error: unknown) => {
+      console.warn("[glyphjet] icon catalog load failed", error);
+      iconLoadState = "error";
+      renderIconsContent();
+    });
+}
+
 function renderChrome(restoreInputFocus = false): void {
   const chrome = document.getElementById("chrome");
   if (!chrome) return;
   chrome.replaceChildren();
 
-  const state = getState();
   chrome.appendChild(
-    renderSearchBar(
-      state.query,
-      searchFilter,
-      state.mode === "search",
-      onQuery,
-      onFilter
+    renderViewBar(activeView, timerTabLabel(timerState, Date.now()), (view) =>
+      activateView(view, { focus: true })
     )
   );
 
-  // Browse có một bộ chọn type duy nhất. Search mới có filter All/type riêng.
-  if (state.mode === "browse") {
-    chrome.appendChild(renderTabBar(state.currentType, onTypeChange));
-    chrome.appendChild(renderChipBar(state.currentType, state.currentGroup, onGroupChange));
+  const state = getState();
+  if (activeView === "glyphs") {
+    chrome.appendChild(
+      renderSearchBar(state.query, searchFilter, state.mode === "search", onQuery, onFilter)
+    );
+    // Browse có một bộ chọn type duy nhất. Search mới có filter All/type riêng.
+    if (state.mode === "browse") {
+      chrome.appendChild(renderTabBar(state.currentType, onTypeChange));
+      chrome.appendChild(renderChipBar(state.currentType, state.currentGroup, onGroupChange));
+    }
+  } else if (activeView === "icons") {
+    chrome.appendChild(
+      renderIconsChrome({
+        query: iconQuery,
+        source: iconSource,
+        onQuery: onIconQuery,
+        onSourceChange: onIconSourceChange,
+      })
+    );
   }
+  // Timer: không render ô search.
 
   if (restoreInputFocus) focusSearchInput();
 }
@@ -114,6 +277,12 @@ function focusSearchInput(): void {
     const caret = input.value.length;
     input.setSelectionRange(caret, caret);
   });
+}
+
+/** Focus-đáp theo bảng spec: Timer -> nút chạy/dừng; picker -> ô search (caret cuối). */
+function focusViewLanding(): void {
+  if (activeView === "timer") focusTimerActionButton();
+  else focusSearchInput();
 }
 
 function goToBrowsePage(page: number, focusGlobalIndex: number): void {
@@ -129,23 +298,30 @@ function goToBrowsePage(page: number, focusGlobalIndex: number): void {
   });
 }
 
-function resetSearchOnPopupOpen(): void {
-  // Every open starts from the first view: Emoji → Smileys, empty query.
-  // Nothing about the last session (tab, category, search) is carried over.
-  cancelPendingSearch();
-  browsePage = 0;
-  searchFilter = "all";
-  setBrowse("emoji", getDefaultGroup("emoji"));
-  setQuery("");
-  renderChrome();
-  renderContent();
-  focusSearchInput();
+function goToIconPage(page: number, focusGlobalIndex: number): void {
+  iconsPage = page;
+  renderIconsContent();
+  window.requestAnimationFrame(() => {
+    const cell =
+      document.querySelector<HTMLButtonElement>(`#content .i-cell[data-global-index="${focusGlobalIndex}"]`) ??
+      document.querySelector<HTMLButtonElement>("#content .i-cell");
+    if (!cell) return;
+    cell.focus({ preventScroll: true });
+    cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
 }
 
 function cancelPendingSearch(): void {
   if (debounceTimer !== null) {
     window.clearTimeout(debounceTimer);
     debounceTimer = null;
+  }
+}
+
+function cancelPendingIconSearch(): void {
+  if (iconSearchTimer !== null) {
+    window.clearTimeout(iconSearchTimer);
+    iconSearchTimer = null;
   }
 }
 
@@ -160,7 +336,19 @@ function scheduleSearch(query: string): void {
       type: searchFilter === "all" ? undefined : searchFilter,
     }) as unknown as IconItem[];
     setState({ results, isLoading: false });
-    renderContent();
+    // User có thể đã rời Glyphs trong lúc debounce (vd Ctrl+1 về Timer):
+    // chỉ render khi còn ở Glyphs, tránh dựng lại #content phá focus đích.
+    if (activeView === "glyphs") renderContent();
+  }, DEBOUNCE_MS);
+}
+
+function scheduleIconSearch(): void {
+  cancelPendingIconSearch();
+  const token = ++iconSearchToken;
+  const queryAtSchedule = iconQuery;
+  iconSearchTimer = window.setTimeout(() => {
+    if (token !== iconSearchToken || iconQuery !== queryAtSchedule) return;
+    renderIconsContent();
   }, DEBOUNCE_MS);
 }
 
@@ -190,6 +378,21 @@ function onQuery(query: string): void {
   // Giữ kết quả cũ trong lúc gõ tiếp; không clear/rebuild 36 cell mỗi key.
   if (enteredSearch) renderContent();
   scheduleSearch(query);
+}
+
+function onIconQuery(query: string): void {
+  iconQuery = query;
+  iconsPage = 0;
+  if (iconLoadState === "ready") scheduleIconSearch();
+  else renderIconsContent();
+}
+
+function onIconSourceChange(source: IconSourceFilter): void {
+  if (iconSource === source) return;
+  iconSource = source;
+  iconsPage = 0;
+  markIconSourceSelected(source);
+  renderIconsContent();
 }
 
 function onFilter(filter: IconType | "all"): void {
@@ -240,8 +443,16 @@ function onGroupChange(groupId: string): void {
   renderContent();
 }
 
-function showCopyFeedback(cell: HTMLButtonElement, glyph: string, copied: boolean): void {
+function scheduleFeedbackClear(cell: HTMLButtonElement, copied: boolean): void {
   if (copyFeedbackTimer !== null) window.clearTimeout(copyFeedbackTimer);
+  copyFeedbackTimer = window.setTimeout(() => {
+    cell.classList.remove("i-cell-copied", "i-cell-copy-error");
+    const status = document.getElementById("copy-status");
+    if (status) status.textContent = "";
+  }, copied ? 1200 : 1800);
+}
+
+function showCopyFeedback(cell: HTMLButtonElement, glyph: string, copied: boolean): void {
   document.querySelectorAll(".i-cell-copied, .i-cell-copy-error").forEach((other) => {
     other.classList.remove("i-cell-copied", "i-cell-copy-error");
   });
@@ -251,17 +462,347 @@ function showCopyFeedback(cell: HTMLButtonElement, glyph: string, copied: boolea
     ? `${glyph} copied to clipboard`
     : "Copy failed";
 
-  copyFeedbackTimer = window.setTimeout(() => {
-    cell.classList.remove("i-cell-copied", "i-cell-copy-error");
-    const status = document.getElementById("copy-status");
-    if (status) status.textContent = "";
-  }, copied ? 1200 : 1800);
+  scheduleFeedbackClear(cell, copied);
+}
+
+function showIconCopyFeedback(cell: HTMLButtonElement, entry: IconEntry, copied: boolean): void {
+  document.querySelectorAll(".i-cell-copied, .i-cell-copy-error").forEach((other) => {
+    other.classList.remove("i-cell-copied", "i-cell-copy-error");
+  });
+  cell.classList.add(copied ? "i-cell-copied" : "i-cell-copy-error");
+  document.getElementById("copy-status")!.textContent = copied
+    ? `${stableIconId(entry)} · SVG copied`
+    : "Copy failed";
+  scheduleFeedbackClear(cell, copied);
+}
+
+let pendingCopyCell: { cell: HTMLButtonElement; seq: number } | null = null;
+
+function clearIconPending(cell: HTMLButtonElement, seq: number): void {
+  // Request bị supersede dọn pending của chính nó, không đè trạng thái mới.
+  if (pendingCopyCell?.cell === cell && pendingCopyCell.seq === seq) pendingCopyCell = null;
+  if (cell.dataset.copySeq !== String(seq)) return;
+  cell.classList.remove("i-cell-copy-pending");
+  delete cell.dataset.copySeq;
+}
+
+/**
+ * Copy SVG theo variant (Task 8). Sequence cấp ngay khi gọi (trước fetch);
+ * lệnh ghi copy_glyph chỉ phát qua hàng đợi tuần tự (copy-queue.ts) với
+ * kiểm tra sequence ngay trước khi phát — tối đa 1 lệnh đang bay,
+ * feedback chỉ khẳng định sau lệnh ghi cuối cùng.
+ */
+async function copyIcon(
+  entry: IconEntry,
+  cell: HTMLButtonElement,
+  variantId: IconVariantId,
+  explicitParams?: SvgCopyParams
+): Promise<boolean> {
+  const seq = copySequencer.begin();
+  // Dọn pending của request trước ngay khi bị supersede — không chờ fetch
+  // treo của nó kết thúc (ô cũ sẽ pending vô hạn nếu fetch không về).
+  if (pendingCopyCell && pendingCopyCell.seq !== seq) {
+    clearIconPending(pendingCopyCell.cell, pendingCopyCell.seq);
+  }
+  pendingCopyCell = { cell, seq };
+  cell.dataset.copySeq = String(seq);
+  cell.classList.add("i-cell-copy-pending");
+  try {
+    const raw = await fetchSvgText(entry, variantId);
+    const text = buildIconCopyText(entry, variantId, raw, explicitParams);
+    const outcome = await copySequencer.execute(seq, () => copyGlyph(text));
+    clearIconPending(cell, seq);
+    if (outcome === "superseded") return false;
+    showIconCopyFeedback(cell, entry, true);
+    return true;
+  } catch {
+    clearIconPending(cell, seq);
+    // Lỗi fetch của request đã supersede không được ghi đè feedback mới.
+    if (seq !== copySequencer.latest()) return false;
+    showIconCopyFeedback(cell, entry, false);
+    return false;
+  }
+}
+
+function onIconPick(entry: IconEntry, cell: HTMLButtonElement): void {
+  void copyIcon(entry, cell, entry.defaultVariantId);
+}
+
+function openIconModal(entry: IconEntry, cell: HTMLButtonElement): void {
+  closeModal(false);
+  const backdropRef: { el: HTMLElement | null } = { el: null };
+  const handle = renderIconModal({
+    entry,
+    onCopy: (variantId, params) => copyIcon(entry, cell, variantId, params),
+    onFailure: () => showIconCopyFeedback(cell, entry, false),
+    // Copy của modal cũ hoàn tất muộn không được đóng modal mới: chỉ đóng
+    // khi callback thuộc đúng modal đang mở.
+    onClose: () => {
+      if (modalState?.handle.element === backdropRef.el) closeModal(true);
+    },
+  });
+  backdropRef.el = handle.element;
+  modalState = { entry, cell, handle };
+  document.getElementById("app")?.appendChild(handle.element);
+}
+
+function closeModal(restoreFocus: boolean): void {
+  if (!modalState) return;
+  const { cell, handle } = modalState;
+  modalState = null;
+  handle.close();
+  if (restoreFocus) {
+    if (cell.isConnected) cell.focus({ preventScroll: true });
+    else focusSearchInput();
+  }
+}
+
+// ---- Timer UI (chỉ sửa text, không re-render nút đang focus) ----
+
+function updateTimerUI(): void {
+  const now = Date.now();
+  settleTimerAtCap(timerState, now);
+  const elapsed = elapsedAt(timerState, now);
+  updateTimerView({
+    timeText: formatTimerMain(elapsed),
+    actionLabel: timerActionLabel(timerState, now),
+    pinOnOpen,
+  });
+  updateTimerTabLabel(timerTabLabel(timerState, now));
+}
+
+function startTimerLoop(): void {
+  if (timerRaf !== null) return;
+  const step = (): void => {
+    updateTimerUI();
+    timerRaf = isTimerRunning(timerState) ? window.requestAnimationFrame(step) : null;
+  };
+  timerRaf = window.requestAnimationFrame(step);
+}
+
+function toggleTimerFromUI(): void {
+  const now = Date.now();
+  if (timerActionLabel(timerState, now) === "Reset") {
+    resetTimer(timerState);
+  } else {
+    toggleTimer(timerState, now);
+  }
+  updateTimerUI();
+  if (isTimerRunning(timerState)) startTimerLoop();
+}
+
+function resetTimerFromUI(): void {
+  resetTimer(timerState);
+  updateTimerUI();
+}
+
+function onPinChange(pin: boolean): void {
+  if (pin !== pinOnOpen) {
+    pinOnOpen = pin;
+    void savePinOnOpen(pin).catch((error: unknown) => {
+      console.warn("[glyphjet] cannot save pin_on_open", error);
+    });
+  }
+  updateTimerUI();
+}
+
+// ---- View machine + landing ----
+
+function activateView(view: AppView, opts: { focus?: boolean } = {}): void {
+  if (view !== "timer" && lastPickerView !== view) {
+    // Nguồn sự thật duy nhất: cập nhật mỗi khi một picker trở thành active.
+    lastPickerView = view;
+    void savePickerView(view).catch((error: unknown) => {
+      console.warn("[glyphjet] cannot save last_picker_view", error);
+    });
+  }
+  if (modalState && view !== activeView) closeModal(false);
+  activeView = view;
+  renderChrome();
+  renderContent();
+  document.getElementById("content")?.scrollTo({ top: 0 });
+  updateTimerUI();
+  if (isTimerRunning(timerState)) startTimerLoop();
+  if (opts.focus) focusViewLanding();
+}
+
+/**
+ * Trình tự mở cửa sổ (Task 9, thay resetSearchOnPopupOpen cũ):
+ * load settings -> chọn landing (pin/lastPickerView) -> xoá query hai
+ * picker -> render view đích -> focus-đáp. Giữ nguyên type/group browse,
+ * filter nguồn Icons, trạng thái Timer; modal luôn đóng; trang về 1.
+ */
+async function openSequence(): Promise<void> {
+  closeModal(false);
+  cancelPendingSearch();
+  cancelPendingIconSearch();
+  const settings = await getSettings();
+  pinOnOpen = settings.pin_on_open;
+  lastPickerView = settings.last_picker_view;
+  searchFilter = "all";
+  setQuery("");
+  iconQuery = "";
+  iconSearchToken += 1;
+  browsePage = 0;
+  iconsPage = 0;
+  activateView(pinOnOpen ? "timer" : lastPickerView, { focus: true });
+}
+
+function onPopupShown(): void {
+  if (!initialized) {
+    // Show event đến lúc init chưa xong: xếp hàng, xử lý một lần sau init.
+    pendingShow = true;
+    return;
+  }
+  void openSequence().catch((error: unknown) => {
+    console.warn("[glyphjet] popup open sequence failed", error);
+  });
+}
+
+function switchFromTimerWithText(char: string): void {
+  const dest = lastPickerView;
+  if (dest === "glyphs") {
+    const query = getState().query + char;
+    cancelPendingSearch();
+    setQuery(query);
+    if (query.trim() !== "" && !requiresMoreText(query)) scheduleSearch(query);
+    else if (query.trim() !== "") setState({ results: [], isLoading: false });
+  } else {
+    iconQuery += char;
+    iconsPage = 0;
+    iconSearchToken += 1;
+  }
+  activateView(dest, { focus: true });
+}
+
+function isInputLike(element: HTMLElement): boolean {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement ||
+    element.isContentEditable
+  );
+}
+
+function handleTimerKey(event: KeyboardEvent, altGraph: boolean): void {
+  const target = event.target instanceof HTMLElement ? event.target : null;
+
+  // Space — luật theo target: trên button/input/modal thì native là đường
+  // duy nhất (chống double-toggle); ở body mới dùng custom toggle.
+  if (event.key === " ") {
+    if (target && (isInputLike(target) || target.closest("button"))) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    toggleTimerFromUI();
+    return;
+  }
+  if (event.key === "Delete") {
+    if (target && isInputLike(target)) return;
+    event.preventDefault();
+    if (!event.repeat) resetTimerFromUI();
+    return;
+  }
+  if (event.key === "Backspace") {
+    if (target && !isInputLike(target)) event.preventDefault();
+    return;
+  }
+  // Type-to-switch: chỉ khi không ở input, key.length===1, không
+  // Ctrl/Meta (trừ AltGr precedence), bỏ qua isComposing.
+  if (event.isComposing || event.key.length !== 1) return;
+  if (target && (isInputLike(target) || target.closest("input, select, textarea, [contenteditable]"))) {
+    return;
+  }
+  if (event.metaKey) return;
+  if ((event.ctrlKey || event.altKey) && !altGraph) return;
+  event.preventDefault();
+  switchFromTimerWithText(event.key);
+}
+
+function installMainKeyboard(): void {
+  document.addEventListener("keydown", (event) => {
+    const altGraph =
+      typeof event.getModifierState === "function" && event.getModifierState("AltGraph");
+
+    // Ctrl+1/2/3 nhảy view — kể cả khi modal mở (đóng modal rồi nhảy).
+    if (
+      event.ctrlKey &&
+      !altGraph &&
+      !event.metaKey &&
+      !event.altKey &&
+      (event.key === "1" || event.key === "2" || event.key === "3")
+    ) {
+      event.preventDefault();
+      closeModal(false);
+      activateView(event.key === "1" ? "timer" : event.key === "2" ? "icons" : "glyphs", {
+        focus: true,
+      });
+      return;
+    }
+
+    if (modalState) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeModal(true);
+      }
+      // Tab trap + phím trong modal do modal tự xử lý.
+      return;
+    }
+
+    if (event.ctrlKey && !altGraph && !event.metaKey && !event.altKey) {
+      if (activeView === "timer" && ["a", "c", "x", "v"].includes(event.key.toLowerCase())) {
+        event.preventDefault();
+      }
+      return;
+    }
+
+    // Esc stack: modal (trên) -> Timer về picker -> picker ẩn.
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (activeView === "timer") activateView(lastPickerView, { focus: true });
+      else void invoke("hide_popup").catch(() => undefined);
+      return;
+    }
+
+    if (activeView === "timer") {
+      handleTimerKey(event, altGraph);
+      return;
+    }
+
+    // Picker: phím i trên ô Icons mở modal. Chữ khác trên lưới = no-op.
+    if (
+      activeView === "icons" &&
+      event.key.toLowerCase() === "i" &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.isComposing &&
+      event.target instanceof HTMLElement
+    ) {
+      const cell = event.target.closest<HTMLButtonElement>(".i-icon-cell");
+      const entry = cell ? getIconEntryByStableId(cell.dataset.stableId ?? "") : undefined;
+      if (cell && entry) {
+        event.preventDefault();
+        openIconModal(entry, cell);
+      }
+    }
+  });
+}
+
+/** DEV-only hooks để chụp verify (?seedTimerMs=, ?view=) — production không đọc. */
+function applyDevHooks(): void {
+  if (!import.meta.env.DEV || typeof location === "undefined") return;
+  const params = new URLSearchParams(location.search);
+  const seed = Number(params.get("seedTimerMs"));
+  if (Number.isFinite(seed) && seed > 0) timerState.accumulatedMs = clampElapsed(seed);
+  const view = params.get("view");
+  if (view === "timer" || view === "icons" || view === "glyphs") devLandingOverride = view;
 }
 
 async function init(): Promise<void> {
   // Attach the focus listener before any heavy work so the first popup show
-  // is not missed while the search index is still building.
-  void listen("glyphjet-shown", resetSearchOnPopupOpen).catch((error: unknown) => {
+  // is not missed while the search index is still building. Await đăng ký:
+  // show đến trước khi listener sẵn sàng sẽ không bị rơi mất.
+  await listen("glyphjet-shown", onPopupShown).catch((error: unknown) => {
     console.warn("[glyphjet] focus event unavailable", error);
   });
 
@@ -269,6 +810,8 @@ async function init(): Promise<void> {
   // hotkey open has browse/search ready instantly.
   ensureSearchInit();
   const settings = await getSettings();
+  pinOnOpen = settings.pin_on_open;
+  lastPickerView = settings.last_picker_view;
 
   const validType = (["emoji", "symbol", "kaomoji"] as IconType[]).includes(settings.last_type)
     ? settings.last_type
@@ -287,18 +830,30 @@ async function init(): Promise<void> {
     isLoading: false,
   });
 
-  renderChrome();
-  renderContent();
-  // Focus the input once the initial UI is mounted so the very first open
-  // lands the caret in search without needing a separate focus event.
-  focusSearchInput();
+  applyDevHooks();
+  activeView = devLandingOverride ?? (pinOnOpen ? "timer" : lastPickerView);
+
+  // Show đã được xếp hàng lúc init: openSequence bên dưới lo render/focus
+  // landing — render ở đây nữa là double-render (và focus sai đích).
+  if (!pendingShow) {
+    renderChrome();
+    renderContent();
+    updateTimerUI();
+    focusViewLanding();
+  }
 
   setBrowsePageHandler(goToBrowsePage);
+  setIconPageHandler(goToIconPage);
   installKeyboardNavigation();
+  installMainKeyboard();
+  initialized = true;
 
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") void invoke("hide_popup").catch(() => undefined);
-  });
+  if (pendingShow) {
+    pendingShow = false;
+    void openSequence().catch((error: unknown) => {
+      console.warn("[glyphjet] queued popup open failed", error);
+    });
+  }
 }
 
 void init().catch((error: unknown) => {

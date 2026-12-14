@@ -25,6 +25,7 @@ export function renderSearchBar(
   input.value = query;
   input.placeholder = "";
   input.dataset.navZone = "search";
+  input.dataset.pickerView = "glyphs";
   input.setAttribute("aria-label", "Search glyphs");
   input.autocomplete = "off";
   input.spellcheck = false;

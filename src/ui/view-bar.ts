@@ -1,0 +1,51 @@
+// ui/view-bar.ts — thanh chuyển view Timer | Icons | Glyphs trên cùng
+// (SPEC đợt 2 Task 7). Text-only, selected đậm theo D3. Nút thường:
+// ArrowLeft/Right chỉ chuyển focus (xử lý ở keyboard-navigation),
+// Enter/Space kích hoạt bằng click native.
+
+import type { AppView } from "../types";
+
+const VIEWS: { id: AppView; label: string }[] = [
+  { id: "timer", label: "Timer" },
+  { id: "icons", label: "Icons" },
+  { id: "glyphs", label: "Glyphs" },
+];
+
+export function renderViewBar(
+  activeView: AppView,
+  timerLabel: string,
+  onSelect: (view: AppView) => void
+): HTMLElement {
+  const bar = document.createElement("div");
+  bar.className = "i-view-bar";
+  bar.setAttribute("aria-label", "View");
+  for (const [index, view] of VIEWS.entries()) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "i-view-btn" + (view.id === activeView ? " i-view-btn-active" : "");
+    btn.dataset.navZone = "viewbar";
+    btn.dataset.navIndex = String(index);
+    btn.dataset.view = view.id;
+    if (view.id === "timer") btn.id = "view-btn-timer";
+    btn.setAttribute("aria-pressed", String(view.id === activeView));
+    // Nhãn Timer hiện giờ đang chạy/giữ số (D1); cập nhật text bằng
+    // updateTimerTabLabel mà không re-render bar (giữ focus).
+    btn.textContent = view.id === "timer" ? timerLabel : view.label;
+    btn.addEventListener("click", () => onSelect(view.id));
+    bar.appendChild(btn);
+  }
+  return bar;
+}
+
+/** Cập nhật nhãn Timer trên thanh view mà không đụng focus/DOM khác. */
+export function updateTimerTabLabel(label: string): void {
+  const btn = document.getElementById("view-btn-timer");
+  if (btn && btn.textContent !== label) btn.textContent = label;
+}
+
+export function focusSelectedViewButton(): void {
+  const btn =
+    document.querySelector<HTMLElement>("[data-nav-zone='viewbar'].i-view-btn-active") ??
+    document.querySelector<HTMLElement>("[data-nav-zone='viewbar']");
+  btn?.focus({ preventScroll: true });
+}

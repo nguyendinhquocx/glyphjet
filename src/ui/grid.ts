@@ -51,6 +51,19 @@ export function requestBrowsePage(page: number, focusGlobalIndex: number): boole
   return true;
 }
 
+// ---- icon page-change bus (keyboard-navigation -> main, Icons view) ----
+let iconPageHandler: BrowsePageRequest | null = null;
+
+export function setIconPageHandler(handler: BrowsePageRequest): void {
+  iconPageHandler = handler;
+}
+
+export function requestIconPage(page: number, focusGlobalIndex: number): boolean {
+  if (!iconPageHandler) return false;
+  iconPageHandler(page, focusGlobalIndex);
+  return true;
+}
+
 export function renderGrid(items: IconItem[], onPick: GridPickHandler): HTMLElement {
   const grid = document.createElement("div");
   const isKaomojiGrid = items.length > 0 && items.every((item) => item.y === "kaomoji");

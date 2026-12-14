@@ -4,8 +4,9 @@
 # Dependencies
 node_modules/
 
-# Build output
+# Build output (incl. icons sync output — sinh local trước tauri build, không commit)
 dist/
+public/icons/
 src-tauri/target/
 src-tauri/gen/
 # WIX/MSI build intermediates

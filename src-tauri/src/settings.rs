@@ -1,11 +1,23 @@
 // settings.rs — tauri-plugin-store read/write.
 // Schema theo ARCHITECTURE 4.3: hotkey, launch_on_startup, popup_position, last_type, last_category.
+// Đợt 2 (SPEC-2026-12-14 Task 9) thêm pin_on_open + last_picker_view — MỖI
+// field mới có serde default riêng để settings cũ thiếu field vẫn load
+// nguyên vẹn (thêm field trần làm hỏng cả struct và mất toàn bộ settings).
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_store::StoreExt;
 
 const STORE_FILE: &str = "settings.json";
+
+fn default_pin_on_open() -> bool {
+    true
+}
+
+fn default_last_picker_view() -> String {
+    "glyphs".to_string()
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Settings {
@@ -14,6 +26,14 @@ pub struct Settings {
     pub popup_position: String,
     pub last_type: String,
     pub last_category: String,
+    #[serde(default = "default_pin_on_open")]
+    pub pin_on_open: bool,
+    #[serde(default = "default_last_picker_view")]
+    pub last_picker_view: String,
+    /// Field lạ (của phiên bản khác) phải sống sót qua round-trip:
+    /// thiếu flatten thì Rust bỏ chúng và lần save đầu tiên xoá sạch.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for Settings {
@@ -24,6 +44,9 @@ impl Default for Settings {
             popup_position: "center".to_string(),
             last_type: "emoji".to_string(),
             last_category: "smileys".to_string(),
+            pin_on_open: true,
+            last_picker_view: "glyphs".to_string(),
+            extra: BTreeMap::new(),
         }
     }
 }
@@ -60,4 +83,64 @@ pub fn save<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> Result<(), S
         serde_json::to_value(settings).map_err(|error| error.to_string())?,
     );
     store.save().map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Settings cũ (trước đợt 2) thiếu pin_on_open/last_picker_view phải
+    /// load nguyên vẹn hotkey/startup/category và nhận mặc định mới.
+    #[test]
+    fn old_settings_without_new_fields_keep_values_and_get_defaults() {
+        let raw = serde_json::json!({
+            "hotkey": "Ctrl+J",
+            "launch_on_startup": false,
+            "popup_position": "center",
+            "last_type": "symbol",
+            "last_category": "math"
+        });
+        let settings: Settings = serde_json::from_value(raw).expect("old settings must load");
+        assert_eq!(settings.hotkey, "Ctrl+J");
+        assert!(!settings.launch_on_startup);
+        assert_eq!(settings.last_type, "symbol");
+        assert_eq!(settings.last_category, "math");
+        assert!(settings.pin_on_open);
+        assert_eq!(settings.last_picker_view, "glyphs");
+    }
+
+    #[test]
+    fn unknown_fields_survive_round_trip() {
+        let raw = serde_json::json!({
+            "hotkey": "Alt+;",
+            "launch_on_startup": true,
+            "popup_position": "center",
+            "last_type": "emoji",
+            "last_category": "smileys",
+            "pin_on_open": false,
+            "last_picker_view": "icons",
+            "future_flag": true,
+            "future_nested": {"a": [1, 2]}
+        });
+        let settings: Settings = serde_json::from_value(raw).expect("load with unknown fields");
+        let value = serde_json::to_value(&settings).expect("serialize");
+        assert_eq!(value.get("future_flag"), Some(&serde_json::json!(true)));
+        assert_eq!(value.get("future_nested"), Some(&serde_json::json!({"a": [1, 2]})));
+        assert_eq!(value.get("pin_on_open"), Some(&serde_json::json!(false)));
+        assert_eq!(value.get("last_picker_view"), Some(&serde_json::json!("icons")));
+    }
+
+    #[test]
+    fn settings_round_trip_preserves_new_fields() {
+        let settings = Settings {
+            pin_on_open: false,
+            last_picker_view: "icons".to_string(),
+            ..Settings::default()
+        };
+        let value = serde_json::to_value(&settings).expect("serialize");
+        let loaded: Settings = serde_json::from_value(value).expect("deserialize");
+        assert!(!loaded.pin_on_open);
+        assert_eq!(loaded.last_picker_view, "icons");
+        assert_eq!(loaded.hotkey, settings.hotkey);
+    }
 }

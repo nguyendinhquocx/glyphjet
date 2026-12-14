@@ -36,7 +36,8 @@
     "test:watch": "vitest",
     "bench": "node --experimental-strip-types scripts/bench-search.mjs",
     "build:taxonomy": "py -3.13 scripts/build_taxonomy.py",
-    "sync:data": "py -3.13 scripts/sync_data.py"
+    "sync:data": "py -3.13 scripts/sync_data.py",
+    "sync:icons": "py -3.13 scripts/sync_icons.py"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

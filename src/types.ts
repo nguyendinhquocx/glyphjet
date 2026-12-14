@@ -27,7 +27,17 @@ export interface Settings {
   popup_position: string;
   last_type: IconType;
   last_category: string;
+  /** Đợt 2: mở app vào Timer (mặc định Bật). Migration: field thiếu -> true. */
+  pin_on_open: boolean;
+  /** Đợt 2: picker gần nhất (chỉ icons/glyphs, không bao giờ timer). Thiếu -> glyphs. */
+  last_picker_view: PickerView;
 }
+
+/** Ba view của popup: Timer + hai picker. */
+export type AppView = "timer" | "icons" | "glyphs";
+
+/** Picker gần nhất — nguồn sự thật duy nhất khi ghim Tắt / Esc / type-to-switch. */
+export type PickerView = "icons" | "glyphs";
 
 export type UIMode = "browse" | "search";
 

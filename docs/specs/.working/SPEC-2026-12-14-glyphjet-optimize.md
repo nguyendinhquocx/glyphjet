@@ -105,7 +105,7 @@ Một mô hình duy nhất: **thay trang**, không append (append kiểu web `Ic
 - Script sync phía app (theo tiền lệ `scripts/sync_data.py`, biến môi trường trỏ web checkout) sinh từ output catalog của web: (i) compact index mỗi item gồm `[catalogId, catalogVersion, localId, searchText, category?, variantMask, defaultVariantId]` hai catalog ≈0,9 MB raw — `defaultVariantId` là trường bắt buộc vì Tabler có item chỉ filled; (ii) asset tĩnh theo đường dẫn versioned của manifest web (`assetUrl`), giữ nguyên quy ước của web (`src/catalog-types.ts`), và **chỉ copy đúng các asset Material `outlined` được compact index tham chiếu** — tuyệt đối không copy cây `rounded`/`sharp` mà web builder sinh ra (Task 6 verify bằng output tree). Sync **fail cứng** khi thiếu file, sai variant/revision, hoặc checksum lệch với manifest nguồn khi manifest có checksum; `catalogRevision` (hash rút gọn của snapshot) không thay checksum từng asset. File đi qua `frontendDist`, **không qua JS import** — initial chunk và cold start không đổi.
 - Runtime lazy: lần đầu vào Icons mới fetch index local (<100 ms đĩa thường), build FlexSearch theo lát — một promise build dùng chung, index **chỉ publish khi build hoàn chỉnh**; query/filter/view mới nhất được lưu và tự re-run khi ready, kết quả của query cũ không được render sau khi user đã đổi query/view. Scheduler lát dùng `requestAnimationFrame` khi cửa sổ hiện, rơi xuống `setTimeout(0)` khi ẩn (rAF bị throttle khi hidden) — ngân sách wall ≤600 ms chỉ áp khi cửa sổ đang hiện. Fetch/build lỗi → error state trong section kèm đường bấm lại (xem Task 7). Lưới render `<img loading="lazy">` + tên dưới icon như card web; cấm inline SVG hàng loạt, cấm nhúng SVG vào JS chunk.
 - Copy: click/Enter trên ô = Copy SVG text theo D6 bằng lệnh `copy_glyph` sẵn có (fetch đúng 1 file asset local, strip comment, áp stroke/size **chỉ cho Tabler outline**). Không sửa Rust, không thêm plugin.
-- Ngân sách (mục tiêu phải đo trong WebView2/release, không claim bằng số Node): installer NSIS ≤3,5 MB cho scope D5 (hiện 1,57 MB); query p95 ≤5 ms sau build ở cả query thường, typo và no-hit; render ≤120 ô/lần, DOM tổng ≤~500 node; copy <50 ms click → clipboard xong. Bench hiện có (`scripts/bench-search.mjs`) gọi index riêng và exit 0 khi thiếu dependency — Task 2 thay bằng harness gọi engine production thật (fail cứng khi thiếu dep, warm-up, nhiều mẫu, p95 theo profile/source) và đo baseline trước khi sửa bằng cùng harness.
+- Ngân sách (mục tiêu phải đo trong WebView2/release, không claim bằng số Node): installer NSIS ≤4,8 MB cho scope D5 (hiện 1,57 MB; ngân sách gốc 3,5 MB đã được owner waive ngày 2026-12-14 — parent adjudication: số đo thật 4,79 MB do Tauri nén từng file frontendDist riêng nên NSIS solid-lzma không gộp nén qua 10.051 file icon; giữ kiến trúc file tĩnh lazy-img thay vì pack-file hay asset-protocol rủi ro hơn); query p95 ≤5 ms sau build ở cả query thường, typo và no-hit; render ≤120 ô/lần, DOM tổng ≤~500 node; copy <50 ms click → clipboard xong. Bench hiện có (`scripts/bench-search.mjs`) gọi index riêng và exit 0 khi thiếu dependency — Task 2 thay bằng harness gọi engine production thật (fail cứng khi thiếu dep, warm-up, nhiều mẫu, p95 theo profile/source) và đo baseline trước khi sửa bằng cùng harness.
 
 ### Timer + landing state machine (đợt 2)
 
@@ -187,7 +187,7 @@ stateDiagram-v2
 
 ## Open Questions (chặn phần liên quan, không chặn duyệt spec)
 
-- OQ1 (chặn Task 6): assets sinh lúc build từ nguồn nào trên máy build release — web checkout kề bên qua env như `sync_data.py`, hay fetch từ icon.quoc.app theo `catalogRevision` đã pin kèm checksum từng asset?
+- OQ1 — ĐÃ CHỐT (parent adjudication 2026-12-14): assets sinh lúc build **local** từ web checkout kề bên qua env `GLYPHJET_WEB_DATA` (tiền lệ `scripts/sync_data.py`); output sinh ra **không commit** (gitignore thư mục assets sinh), chạy sync trước `pnpm tauri build` trên máy maintainer. Lý do: CI (`.github/workflows/ci.yml`) chỉ chạy test + `vite build` + `cargo check`, không build installer — release luôn build local trên máy có web checkout. `pnpm test`/`pnpm build` của CI phải PASS cả khi chưa sync assets (compact index chỉ được fetch lúc runtime trong packaged app, không qua JS import). Nếu sau này release chuyển lên CI thì đổi sang fetch theo `catalogRevision` đã pin + checksum từng asset — quyết định riêng lúc đó.
 
 ## Task List
 
@@ -236,7 +236,7 @@ Thứ tự: đợt 1 (T1–T5) xong và PASS gate mới sang đợt 2 (T6–T9).
   - `D:\pcloud\workspace\code\window\glyphjet\src\ui\grid.ts`, `src\ui\chip-bar.ts`, `src\keyboard-navigation.ts` — pattern: điều hướng grid hiện có trong `keyboard-navigation.ts` (mô hình trang mới, KHÔNG copy append của web)
 
 ### Task 6: Icons sync + embed lazy (đợt 2 — sau khi chốt OQ1)
-- Acceptance: script sinh compact index (đủ trường gồm `defaultVariantId`) + asset tĩnh từ output web theo Mục Approach; sync fail cứng khi thiếu file/sai variant/revision/checksum; output tree của Material chứa **0 file rounded/sharp** (chỉ `outlined` được index tham chiếu); initial JS chunk không tăng; installer NSIS ≤3,5 MB đo bằng build release thật.
+- Acceptance: script sinh compact index (đủ trường gồm `defaultVariantId`) + asset tĩnh từ output web theo Mục Approach; sync fail cứng khi thiếu file/sai variant/revision/checksum; output tree của Material chứa **0 file rounded/sharp** (chỉ `outlined` được index tham chiếu); initial JS chunk không tăng; installer NSIS ≤4,8 MB đo bằng build release thật (ngân sách gốc 3,5 MB đã waive — xem Mục Approach).
 - Verify: build release packaged, chạy WebView2 thật: fetch index/asset offline, `<img>` render, đo installer + cold start phím nóng lần đầu (ghi rõ điểm bắt đầu/kết thúc đo).
 - Files:
   - `D:\pcloud\workspace\code\window\glyphjet\scripts\sync_icons.py` (mới) — pattern: `scripts/sync_data.py`
@@ -338,7 +338,7 @@ Thứ tự: đợt 1 (T1–T5) xong và PASS gate mới sang đợt 2 (T6–T9).
 
 - [ ] Gate kỹ thuật đợt 1: `pnpm test` app PASS, golden corpus PASS hai repo trên snapshot đã khoá, bench production p95 theo từng profile được báo cáo (baseline + sau sửa cùng harness).
 - [ ] Gate UI đợt 1: ảnh chụp 560×440 + 420×320 đủ browse/search states và 2 ảnh combo focused/selected của Task 4, soi theo UX Baseline.
-- [ ] Gate kỹ thuật đợt 2: build release packaged thật, installer ≤3,5 MB, cold start phím nóng không cộng thêm thời gian chặn, query p95 (thường/typo/no-hit) và copy <50 ms đo trong WebView2 release, acceptance kịch bản timer PASS.
+- [ ] Gate kỹ thuật đợt 2: build release packaged thật, installer ≤4,8 MB (đã waive), cold start phím nóng không cộng thêm thời gian chặn, query p95 (thường/typo/no-hit) và copy <50 ms đo trong WebView2 release, acceptance kịch bản timer PASS.
 - [ ] Gate UI đợt 2: ảnh chụp đủ states Icons (loading/empty/result/no-result/error, modal 3 variant) + Timer (Start/Pause/Resume/Reset, gồm state dựng bằng seed) ở hai cỡ cửa sổ; thiếu ảnh của state nào → tối đa PARTIAL cho state đó.
 - [ ] Contact gate (chỉ khi README/hành vi pin bởi descriptor glyphjet thay đổi): workflow glyphjet check → build → eval → approve → publish PASS.
 - [ ] UAT: owner chạy bảng User Test; DONE chỉ sau UAT PASS + spec-archive.
