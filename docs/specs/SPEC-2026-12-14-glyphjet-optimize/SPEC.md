@@ -1,3 +1,16 @@
+---
+artifact_type: "completed-spec"
+spec_id: "SPEC-2026-12-14-glyphjet-optimize"
+status: "archived"
+title: "GlyphJet optimize — search parity + UI system (đợt 1), Icons + Timer (đợt 2)"
+archived_at: "2026-12-14T19:55:36+07:00"
+source_file: "SPEC-2026-12-14-glyphjet-optimize.md"
+source_sha256: "cd94b6261d0e4abaafb6ae5887679712699a9ac70e2fe54753b1e4b87709c7d6"
+implementation_ref: "f20a7c97e1b331f31c1e3452a0f017b37ae808a3"
+working_tree: "clean"
+related_paths: ["src/search.ts", "src/main.ts", "src/ui", "src/icon-catalog.ts", "src/timer.ts", "src/copy-queue.ts", "src-tauri/src/settings.rs", "scripts/sync_icons.py", "tests"]
+---
+
 # Spec: GlyphJet optimize — search parity + UI system (đợt 1), Icons + Timer (đợt 2)
 
 ## Context Snapshot
