@@ -2,63 +2,95 @@
 
 # GlyphJet
 
-A fast Windows spotlight launcher for emoji, Unicode symbols, and kaomoji.
+Emoji, symbols, kaomoji, SVG icons, and a timer — in one small floating popup for Windows.
 
 [![CI](https://github.com/nguyendinhquocx/glyphjet/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyendinhquocx/glyphjet/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-0.2.0-2ea44f.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Windows 11](https://img.shields.io/badge/Platform-Windows%2011-0078D4.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
 [![Built with Tauri](https://img.shields.io/badge/Built%20with-Tauri%20v2-FFC131.svg)](https://v2.tauri.app)
-[![Rust](https://img.shields.io/badge/Rust-1.77%2B-CE422B.svg)](https://www.rust-lang.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6.svg)](https://www.typescriptlang.org)
 
 </div>
 
-Press a global hotkey, browse categories or search, copy a glyph, paste it anywhere. **14,870 items** in one fast, local-first launcher — no network, no account, no telemetry.
+Press `Alt+;` anywhere, find what you need, copy it, and get back to work. **23,868 items** — 14,870 glyphs and 8,998 SVG icons — bundled locally. No network, no account, no telemetry.
 
 <p align="center">
-  <img src="docs/screenshots/browse-emoji.png" width="560" alt="GlyphJet browsing emoji" />
+  <img src="docs/screenshots/release-0.2.0/demo-timer-search.gif" width="640" alt="GlyphJet: open with Alt+;, start the timer with Space, switch to Glyphs and search “trai tim”" />
 </p>
 
----
+## Features
 
-## Highlights
-
-- **Spotlight popup** — press `Alt+;` (default) anywhere on Windows 11 to summon a small floating panel.
-- **Browse + search** — three tabs (Emoji / Symbols / Kaomoji), each with curated sub-category chips, plus a unified synonym-aware search across all items.
-- **Deep catalog** — 9,884 kaomoji, 3,091 Unicode symbols, 1,895 emoji.
-- **Smart ranking** — synonym expansion (`kitty` → cat, `hearts` → love), exact-glyph paste (`→` resolves instantly), and typo-tolerant fallback.
-- **Local-first** — the catalog is bundled in the app. Nothing leaves your machine.
-- **Copy only** — clicking a glyph writes plain Unicode text to the clipboard. GlyphJet never auto-pastes into other apps.
-- **System tray** — quick access to open the popup, settings, and exit.
+- **One popup, three views** — `Timer | Icons | Glyphs`, switched with `Ctrl+1/2/3` or by clicking. `Alt+;` toggles the popup from anywhere.
+- **Search that understands Vietnamese** — the same algorithm as [icon.quoc.app](https://icon.quoc.app): diacritics optional (`hình tròn` = `hinh tron`), phrase map (`trai tim` → heart, `mui ten` → arrow), typo tolerance (`haert` → heart), English synonyms, and exact matching when you paste a symbol like `→`.
+- **Glyphs** — 1,895 emoji, 3,091 Unicode symbols, and 9,884 kaomoji. Browse by category with `Prev / Page x/y / Next` in the header, or search across all three at once.
+- **Icons** — 8,998 SVG icons: Tabler (5,093, outline + filled) and Material Symbols outlined (3,905), filterable by source. Click or press `Enter` to copy SVG code to the clipboard; Tabler outline copies at stroke-width 1, 32 px. Press `i` on an icon for its modal — variant switcher plus stroke/size sliders where the variant supports them.
+- **Timer** — opens in front by default (“Open in Timer” is on). `Space` runs/pauses, `Delete` resets, capped at 24 hours. The timer keeps counting while the popup is hidden; the elapsed time shows on its tab. Timer state lives in memory — quitting the app resets it.
+- **Copy only** — glyphs and icons land on the clipboard as text/SVG code. GlyphJet never pastes into other apps and never downloads files.
+- **Tray + autostart** — a tray icon opens the popup, toggles “Launch on startup”, and quits. The hotkey defaults to `Alt+;` because Windows reserves `Win+;`/`Win+.` for its own emoji panel.
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/browse-emoji.png" width="280" alt="Browse emoji" />
-  <img src="docs/screenshots/browse-symbols.png" width="280" alt="Browse Unicode symbols" />
-  <img src="docs/screenshots/browse-kaomoji.png" width="280" alt="Browse kaomoji" />
-</p>
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/release-0.2.0/icons-search-robot.png" alt="Icons view: search results for “robot” with source filters" />
+      <br />
+      <sub><b>Icons</b> — search across Tabler + Material, filter by source.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/release-0.2.0/icon-modal-tabler.png" alt="Icon modal for tabler/robot with Stroke and Size sliders and a Copy SVG button" />
+      <br />
+      <sub><b>Icon modal</b> — adjust variant, stroke, and size before copying SVG.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/release-0.2.0/timer-running.png" alt="Timer view running at 00:04.82 with a Pause button" />
+      <br />
+      <sub><b>Timer</b> — big digits, <code>Space</code> to run/pause, <code>Delete</code> to reset.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/release-0.2.0/glyphs-browse.png" alt="Glyphs browse view: kaomoji category with Prev, Page 1/10, Next in the header" />
+      <br />
+      <sub><b>Glyphs browse</b> — categories with header pagination (Prev / Page / Next).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="docs/screenshots/release-0.2.0/hero-glyphs-search.png" width="480" alt="Glyphs search: typing “trai tim” returns heart emoji and symbols" />
+      <br />
+      <sub><b>Vietnamese search</b> — <code>trai tim</code> (no diacritics needed) finds hearts across Emoji and Symbols.</sub>
+    </td>
+  </tr>
+</table>
 
-The popup defaults to the last type and category you used. Tabs switch between emoji, symbols, and kaomoji; chips narrow the view; typing jumps to unified search.
+## Install
 
-## Why GlyphJet
+Download the MSI or NSIS installer for Windows 11 (64-bit) from the **[Releases](https://github.com/nguyendinhquocx/glyphjet/releases)** page and run it. WebView2 is preinstalled on Windows 11.
 
-Windows 11 ships an emoji panel, but its catalog is shallow, search has no synonym expansion, and emoji, kaomoji, and symbols live behind separate tabs. GlyphJet bundles a deeper catalog with the FlexSearch + alias ranking from [icon.quoc.app](https://icon.quoc.app), behind a single fast launcher surface.
+After installing, press `Alt+;` — the popup opens on the Timer (first press of `Space` starts it). Start typing any letter to jump straight into the picker you used last (Glyphs or Icons); switch views any time with `Ctrl+1/2/3`.
 
-## Download
+## Keyboard shortcuts
 
-Prebuilt installers (MSI / NSIS) are published on the **[Releases](https://github.com/nguyendinhquocx/glyphjet/releases)** page.
-
-If no release is available yet, build from source below.
+| Action | Shortcut |
+|---|---|
+| Toggle popup | `Alt+;` (default) |
+| Switch view | `Ctrl+1` Timer · `Ctrl+2` Icons · `Ctrl+3` Glyphs |
+| Run / pause / resume timer | `Space` (in Timer) |
+| Reset timer | `Delete` (in Timer) |
+| Copy focused item | Click, or `Enter` — in a search box, `Enter` copies the first result |
+| Icon copy options | `i` on a focused icon cell opens the modal |
+| Move / change page | Arrow keys, `Page Up` / `Page Down` |
+| Close | `Esc`: closes the icon modal; in Timer with “Open in Timer” on, hides the popup, with it off, returns to the last picker; in a picker, hides the popup |
 
 ## Build from source
 
 ### Requirements
 
-- **Node.js** 20+
-- **pnpm** (`npm i -g pnpm`)
-- **Rust** 1.77+ (with **MSVC Build Tools** for Windows)
-- **WebView2 Runtime** (bundled on Windows 11)
+- **Windows 11** (64-bit), with **WebView2 Runtime**
+- **Node.js** 20+ and **pnpm**
+- **Rust** stable, with **MSVC Build Tools**
+- **Python 3.13** (`py -3.13` on Windows) for the data sync scripts
 
 ### Steps
 
@@ -66,75 +98,45 @@ If no release is available yet, build from source below.
 git clone https://github.com/nguyendinhquocx/glyphjet.git
 cd glyphjet
 pnpm install
-pnpm tauri dev
 ```
 
-To produce an installer:
+Glyph and icon data come from a local checkout of the [icon.quoc.app](https://icon.quoc.app) web project. The two sync scripts read `GLYPHJET_WEB_DATA` differently — `sync_data.py` expects the `data.json` **file**, `sync_icons.py` expects the checkout **root** (its `public/` or `catalogs/` folder also works). Set it per command, e.g. in PowerShell:
 
-```bash
-pnpm tauri build
+```powershell
+$env:GLYPHJET_WEB_DATA = "D:\path\to\icon\public\data.json"
+pnpm sync:data
+pnpm build:taxonomy    # refresh taxonomy.json from the synced data
+
+$env:GLYPHJET_WEB_DATA = "D:\path\to\icon"
+pnpm sync:icons        # generate the icon index + assets (before any build)
+pnpm test
+pnpm tauri dev         # develop
+pnpm tauri build       # installer → src-tauri/target/release/bundle/{msi,nsis}/
 ```
 
-Outputs land in `src-tauri/target/release/bundle/{msi,nsis}/`.
+Notes:
 
-## Keyboard shortcuts
+- Run `pnpm sync:icons` **before** `pnpm tauri build`. Its output (`public/icons/`) is generated locally and gitignored — never committed. `pnpm test` and `pnpm build` pass without it, but the Icons view then has no catalog to load.
+- `pnpm sync:data` then `pnpm build:taxonomy` are only needed when the glyph catalog changes; the synced `src/data.json` in this repo is already current.
 
-| Action | Shortcut |
-|---|---|
-| Toggle popup | `Alt+;` (default, configurable) |
-| Close popup | `Esc` |
-| Search | Start typing |
-| Copy glyph | Click a cell |
-
-## How it works
-
-GlyphJet is a Tauri v2 app: a small Rust shell handles the global hotkey, spotlight window, clipboard, tray, and settings persistence, while a vanilla TypeScript frontend (no framework) renders the browse and search UI in WebView2.
+### Repository layout
 
 ```
-glyphjet/
-├── src/            TypeScript frontend — popup UI, search, taxonomy, state
-├── src-tauri/      Rust shell — hotkey, window, clipboard, tray, settings
-├── scripts/        build_taxonomy.py, sync_data.py, bench-search.mjs
-└── tests/          search + taxonomy regression (Vitest)
+src/          TypeScript frontend (vanilla, no framework) — views, search, keyboard
+src-tauri/    Rust shell — hotkey, window, clipboard, tray, settings
+scripts/      sync_data.py, sync_icons.py, build_taxonomy.py, bench-search.mjs
+tests/        search + taxonomy regression (Vitest)
 ```
 
-The search engine is a FlexSearch wrapper with a bounded English synonym map. It runs at most three lookups per query per type, with an O(1) exact-glyph fast path for pasted symbols. The index builds in ~130 ms for the full 14,870-item catalog; queries average **0.04 ms**.
+The Rust shell owns the global hotkey, spotlight window, clipboard, tray, and settings persistence; the frontend renders Timer, Icons, and Glyphs in WebView2. Glyph search is a FlexSearch index with Vietnamese phrase folding, a bounded synonym map, and an exact-glyph fast path — built at startup and queried per keystroke. The Icons index loads lazily on first entering the Icons view, so cold start stays fast.
 
-### Hotkey notes
-
-- `Alt+;` registers reliably via the Win32 `RegisterHotKey` API.
-- `Win+;` is available as an experimental option in Settings, but it cannot reliably override the Microsoft emoji panel because Windows reserves `Win+;` and `Win+.` at a low level.
-
-## Data sources
+## Data and credits
 
 - **Emoji** — Unicode CLDR short names and categories.
-- **Symbols** — Unicode blocks (arrows, math, currency, geometric, dingbats, box-drawing, etc.).
-- **Kaomoji** — curated from community kaomoji collections, grouped into 15 thematic clusters.
-- **Search taxonomy** — ported from the [icon.quoc.app](https://icon.quoc.app) web project.
-
-The taxonomy builder validates that every category in `data.json` has a group (catch-all policy) and fails loudly if anything is unmapped.
-
-## Refreshing screenshots
-
-The popup is small and clean — to refresh the bundled screenshots:
-
-1. Run `pnpm tauri dev` and capture the popup in browse mode for each type.
-2. Save them under `docs/screenshots/` as `browse-emoji.png`, `browse-symbols.png`, `browse-kaomoji.png`.
-3. Keep the 840×660 (or similar) aspect ratio so the gallery row stays aligned.
-
-## Development
-
-```bash
-pnpm test          # run Vitest regression suite
-pnpm bench         # benchmark FlexSearch index build + queries
-pnpm build:taxonomy   # rebuild taxonomy.json from data.json (maintainer)
-```
-
-`scripts/sync_data.py` is a maintainer script that copies `data.json` from a local checkout of the upstream web project. Point `GLYPHJET_WEB_DATA` at your copy:
-
-```bash
-GLYPHJET_WEB_DATA=/path/to/icon/public/data.json py -3.13 scripts/sync_data.py
-```
+- **Symbols** — Unicode blocks (arrows, math, currency, geometric, dingbats, box-drawing, …).
+- **Kaomoji** — curated from community kaomoji collections, grouped into thematic categories.
+- **Search taxonomy** — shared with the [icon.quoc.app](https://icon.quoc.app) web project; the algorithm and `data.json` stay in sync across both.
+- **Icons** — [Tabler Icons](https://github.com/tabler/tabler-icons) 3.44.0 (MIT; outline and filled) and [Material Symbols](https://www.npmjs.com/package/@material-symbols/svg-400) 0.47.1 outlined (Apache-2.0). Only the variants above ship in the app; assets are generated at build time by `pnpm sync:icons`, not vendored in this repo.
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 [package]
 name = "glyphjet"
-version = "0.1.5"
+version = "0.2.0"
 description = "GlyphJet — instant emoji, symbols and kaomoji launcher"
 authors = ["Quoc"]
 edition = "2021"

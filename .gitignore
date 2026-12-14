@@ -1,6 +1,9 @@
 # GlyphJet build artifacts (local-only working notes)
 .build/
 
+# Working specs (draft transient — archive vào docs/specs/<SPEC-ID>/ khi xong)
+docs/specs/.working/
+
 # Dependencies
 node_modules/
 
