@@ -52,7 +52,7 @@ Pre-lock: Quick route trên surface Operate sẵn có — journey chốt trong M
 ## Thuật ngữ
 
 - **pin-on-open** = tuỳ chọn "mở app vào Timer" (segmented on/off trong Timer view, mặc định Bật). Bật: Alt+; mở vào Timer. Tắt: mở vào lastPickerView. Không phải bật/tắt tính năng bấm giờ.
-- **lastPickerView** = nguồn sự thật duy nhất cho picker gần nhất: chỉ Icons/Glyphs; cập nhật **mỗi khi** một picker trở thành view active (chuyển view, landing, kể cả ngay trước khi Alt+; ẩn từ picker); persist xuống settings; khởi tạo từ settings; fallback Glyphs chỉ khi chưa từng có giá trị. Vào Timer không bao giờ ghi đè nó. Esc/type-to-switch từ Timer đích = lastPickerView. Không tồn tại khái niệm returnView hay last_view riêng.
+- **lastPickerView** = nguồn sự thật duy nhất cho picker gần nhất: chỉ Icons/Glyphs; cập nhật **mỗi khi** một picker trở thành view active (chuyển view, landing, kể cả ngay trước khi Alt+; ẩn từ picker); persist xuống settings; khởi tạo từ settings; fallback Glyphs chỉ khi chưa từng có giá trị. Vào Timer không bao giờ ghi đè nó. type-to-switch từ Timer đích = lastPickerView; Esc trong Timer: pin Bật → ẩn app thẳng, pin Tắt → lastPickerView (UAT owner 2026-12-14). Không tồn tại khái niệm returnView hay last_view riêng.
 - **primary variant** = biến thể tìm kiếm chính của một item (token thật 2 token dài nhất trước, alias chỉ lấp slot trống).
 - **searchText** = chuỗi token tìm kiếm web đã sinh sẵn cho từng icon (Tabler: tên + tags + category + alias; Material: chỉ token tên file).
 - **variant mặc định** = biến thể copy/hiển thị khi chưa chọn gì khác, lấy từ `defaultVariantId` của từng item trong compact index (Tabler thường outline nhưng có item chỉ filled; Material outlined). Không suy ra mặc định bằng quy tắc cứng "luôn outline".
@@ -116,11 +116,12 @@ stateDiagram-v2
     [*] --> Open: Alt+; show
     Open --> Timer: pin-on-open Bật
     Open --> Picker: ghim Tắt (vào lastPickerView)
-    Timer --> Picker: Esc / type-to-switch (đích = lastPickerView)
+    Timer --> Picker: type-to-switch (đích = lastPickerView), Esc khi pin Tắt
     Timer --> Picker: Ctrl+2 sang Icons, Ctrl+3 sang Glyphs
     Picker --> Timer: Ctrl+1 / click tab Timer
     Timer --> Timer: Space chạy/dừng/tiếp tục · Delete reset
     Picker --> Hidden: Alt+; / Esc
+    Timer --> Hidden: Alt+; / Esc khi pin Bật
     Timer --> Hidden: Alt+;
 ```
 
@@ -143,23 +144,23 @@ stateDiagram-v2
 
 **Modal Icons là substate của Picker:** Alt+; = đóng modal + ẩn app, mở lại modal luôn đóng và focus theo bảng focus-đáp; Ctrl+1/2/3 = đóng modal rồi nhảy view; Tab bị nhốt trong modal; focus khởi tạo theo thứ tự: slider Stroke nếu enabled, kế đến slider Size, cuối cùng nút Copy SVG; Esc, click ngoài hoặc nút đóng modal = đóng modal không copy, focus về ô gốc; copy trong modal chỉ đóng khi thành công (feedback tại ô gốc, focus về ô gốc), lỗi giữ modal nguyên giá trị slider và focus về nút Copy.
 
-**Ngữ nghĩa nút theo state:** chưa chạy → `Start`; đang chạy → `Pause`; đã dừng giữ số → `Resume` (chạy tiếp từ số tích luỹ, không xoá số); chạm trần 24h → nút thành `Reset` (bấm về 0, không tự chạy) — khớp D7 "Delete reset tay". Dưới cụm nút hiện một dòng hint nhìn thấy: `Space to run/pause · Delete to reset`. Backspace ở Timer = no-op. Delete reset áp theo view (kể cả khi focus ở toggle/tab), trừ khi đang ở input hoặc modal.
+**Ngữ nghĩa nút theo state:** chưa chạy → `Start`; đang chạy → `Pause`; đã dừng giữ số → `Resume` (chạy tiếp từ số tích luỹ, không xoá số); chạm trần 24h → nút thành `Reset` (bấm về 0, không tự chạy) — khớp D7 "Delete reset tay". Ở góc dưới-phải hiện hint `Space to run/pause · Delete to reset`; hàng `Open in Timer` ở góc dưới-trái (UAT owner 2026-12-14). Backspace ở Timer = no-op. Delete reset áp theo view (kể cả khi focus ở toggle/tab), trừ khi đang ở input hoặc modal.
 
 **Kỹ thuật bắt buộc:**
 
 - Thời gian tính bằng timestamp: `elapsed = accumulated + (now − startedAt)` khi chạy; cấm đếm tick `setInterval`. Test trần bằng clock giả/seed accumulated, không chờ thật.
 - Trình tự mở cửa sổ (Task 9 sở hữu, thay `resetSearchOnPopupOpen` hiện tại): load settings (kể cả settings cũ thiếu field mới — xem Task 9) → chọn landing theo pin/lastPickerView → xoá query hai picker → render view đích → focus-đáp. Show event đến lúc init chưa xong phải xếp hàng, không double-render.
-- Chạm trần 24h: tự dừng, giữ số; hiển thị `MM:SS.cs`, ≥1h thêm giờ `HH:MM:SS.cs`; số dùng `font-variant-numeric: tabular-nums` và cỡ số `clamp` theo bề rộng cửa sổ để chuỗi 11 ký tự không tràn ở 420px. State ≥1h và chạm trần dựng bằng seed accumulated trong bản dev để chụp verify (không chờ thật).
+- Chạm trần 24h: tự dừng, giữ số; hiển thị `MM:SS.cs`, ≥1h thêm giờ `HH:MM:SS.cs`; số dùng `font-variant-numeric: tabular-nums` và cỡ số `clamp` theo bề rộng cửa sổ để chuỗi 11 ký tự không tràn ở 420px; số căn giữa vùng nội dung theo cả hai trục, hàng `Open in Timer` đặt góc dưới-trái và hint ở góc dưới-phải, không nằm trong cột nội dung chính (UAT owner 2026-12-14). State ≥1h và chạm trần dựng bằng seed accumulated trong bản dev để chụp verify (không chờ thật).
 - Settings mở rộng: `pin_on_open` (mặc định true), `last_picker_view` (mặc định `glyphs`) — mỗi field có serde default riêng + TS type + bridge default đồng bộ; test load settings cũ giữ nguyên hotkey/startup/category và save/load vòng tròn.
 - Toggle pin: segmented 2 nút `on`/`off` đặt giá trị tuyệt đối (theo sketch owner), nhãn nhìn thấy `Open in Timer` đặt cạnh segmented, `aria-label` cùng cụm chữ Anh thống nhất chrome hiện tại; persist ngay khi bấm.
 
 ## Flow (journey chốt ở pre-lock)
 
-0. **Lần đầu chạy:** Alt+; → Timer (pin mặc định Bật) → gõ chữ (type-to-switch) hoặc Esc → Glyphs browse, bắt đầu dùng như picker cũ.
-1. **Bấm giờ:** Alt+; (ghim Bật) → Timer full-view, focus nút Start → Space → Alt+; ẩn app làm việc tiếp → Alt+; → thấy số tiếp tục (hoặc Esc về picker, timer vẫn chạy).
-2. **Tìm symbol/emoji:** Alt+; → gõ thẳng type-to-switch khỏi Timer là đường chính (Esc về picker là đường phụ) → ô search nhận ký tự → Enter copy kết quả đầu hoặc mũi tên xuống lưới chọn.
+0. **Lần đầu chạy:** Alt+; → Timer (pin mặc định Bật) → gõ chữ (type-to-switch) → Glyphs browse, bắt đầu dùng như picker cũ.
+1. **Bấm giờ:** Alt+; (ghim Bật) → Timer full-view, focus nút Start → Space → Alt+; ẩn app làm việc tiếp → Alt+; → thấy số tiếp tục (hoặc Esc ẩn thẳng khi pin Bật, timer vẫn chạy).
+2. **Tìm symbol/emoji:** Alt+; → gõ thẳng type-to-switch khỏi Timer là đường chính (Esc khi pin Tắt về picker là đường phụ) → ô search nhận ký tự → Enter copy kết quả đầu hoặc mũi tên xuống lưới chọn.
 3. **Tìm icon cho Agent:** Alt+; → Ctrl+2 (hoặc type-to-switch khi lastPickerView là Icons) → gõ → Enter/click copy SVG → dán vào chat/editor; phím `i` trên ô mở modal chỉnh stroke/size khi cần bản khác mặc định. Đổi pin: Ctrl+1 vào Timer → bấm on/off → Alt+; ẩn/mở lại để kiểm chứng landing mới.
-4. **Thoát nhanh:** Alt+; từ mọi view (kể cả modal: đóng modal + ẩn); Esc theo stack đã chốt (modal → Timer về picker → picker ẩn).
+4. **Thoát nhanh:** Alt+; từ mọi view (kể cả modal: đóng modal + ẩn); Esc theo stack đã chốt (modal đóng → Timer: pin Bật ẩn thẳng / pin Tắt về picker → picker ẩn).
 
 ## Bỏ qua
 
@@ -270,7 +271,7 @@ Thứ tự: đợt 1 (T1–T5) xong và PASS gate mới sang đợt 2 (T6–T9).
 ### Task 9: Timer view + landing machine + migration settings
 - Acceptance: đúng bảng phím, focus-đáp, Space-theo-target, type-to-switch guards, modal substate liên quan Timer và trình tự mở cửa sổ ở Mục Timer. Migration settings: serde default cho `pin_on_open`/`last_picker_view`, TS `Settings` + bridge defaults đồng bộ, serialize/merge an toàn khi ghi (bridge cache không ghi đè field lạ); test load settings cũ (thiếu 2 field mới) giữ nguyên hotkey/startup/category với `pin_on_open=true`, `last_picker_view=glyphs`, và save/load vòng tròn. Acceptance kịch bản: chạy timer → Alt+; ẩn 30s → mở lại đúng giờ ±1s không reset; ghim Tắt + timer chạy → mở vào lastPickerView với nhãn giờ trên tab; click tab Timer → Space chạy ngay; giữ Space ở body chỉ toggle 1 lần; chạm trần 24h nút thành Reset (dựng bằng seed accumulated, không chờ thật); first launch, settings cũ, ẩn/hiện liên tiếp, show event đến lúc init chưa xong đều không double-render/mất focus.
 - UX Contract:
-  - States: chưa chạy (Start) / đang chạy (Pause) / đã dừng giữ số (Resume) / chạm trần (Reset) / pin on / pin off; hint `Space to run/pause · Delete to reset` nhìn thấy dưới cụm nút.
+  - States: chưa chạy (Start) / đang chạy (Pause) / đã dừng giữ số (Resume) / chạm trần (Reset) / pin on / pin off; hint `Space to run/pause · Delete to reset` ở góc dưới-phải, hàng Open in Timer ở góc dưới-trái.
   - Keyboard: theo bảng Mục Approach — là requirement, không phải gợi ý.
   - Visual Ref: `D:\pcloud\workspace\obsidian\archive\images\20261214140825.png` (bố cục số to Windows; không mượn nút xanh dương — dùng token app) và sketch toggle `D:\pcloud\workspace\obsidian\archive\images\20261214142621.png` (segmented on/off đặt giá trị tuyệt đối).
 - Skills: ui-design, flow

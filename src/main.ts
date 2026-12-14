@@ -755,10 +755,11 @@ function installMainKeyboard(): void {
       return;
     }
 
-    // Esc stack: modal (trên) -> Timer về picker -> picker ẩn.
+    // Esc stack: modal (trên) -> Timer: pin Bật ẩn thẳng app (Timer là home
+    // khi đã ghim — UAT owner 2026-12-14), pin Tắt về lastPickerView -> picker ẩn.
     if (event.key === "Escape") {
       event.preventDefault();
-      if (activeView === "timer") activateView(lastPickerView, { focus: true });
+      if (activeView === "timer" && !pinOnOpen) activateView(lastPickerView, { focus: true });
       else void invoke("hide_popup").catch(() => undefined);
       return;
     }

@@ -21,7 +21,7 @@ export function renderTimerView(options: {
   root.setAttribute("aria-label", "Timer");
 
   const time = document.createElement("div");
-  time.className = "i-timer-time";
+  time.className = "i-timer-time" + (options.timeText.length > 8 ? " is-long" : "");
   time.textContent = options.timeText;
   root.appendChild(time);
 
@@ -77,7 +77,10 @@ export function updateTimerView(options: {
   pinOnOpen: boolean;
 }): void {
   const time = document.querySelector<HTMLElement>(".i-timer-time");
-  if (time && time.textContent !== options.timeText) time.textContent = options.timeText;
+  if (time) {
+    if (time.textContent !== options.timeText) time.textContent = options.timeText;
+    time.classList.toggle("is-long", options.timeText.length > 8);
+  }
   const action = document.querySelector<HTMLButtonElement>(".i-timer-btn");
   if (action && action.textContent !== options.actionLabel) {
     action.textContent = options.actionLabel;
