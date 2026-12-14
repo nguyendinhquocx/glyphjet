@@ -49,17 +49,101 @@ CATALOGS: dict[str, list[str]] = {
 LOCAL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
-def rename_with_retry(src: Path, dst: Path, attempts: int = 5) -> None:
-    """Rename thư mục trên Windows hay bị chặn thoáng qua bởi AV/pCloud sync
-    hoặc dev server đang giữ handle — thử lại vài lần trước khi bỏ cuộc."""
-    for attempt in range(attempts):
+RENAME_TIMEOUT_ENV = "GLYPHJET_SYNC_RENAME_TIMEOUT_S"
+DEFAULT_RENAME_TIMEOUT_S = 60.0
+
+
+def _rename_timeout_s(timeout_s: float | None) -> float:
+    if timeout_s is not None:
+        value = float(timeout_s)
+    else:
+        raw = os.environ.get(RENAME_TIMEOUT_ENV)
+        if raw is None or not raw.strip():
+            value = DEFAULT_RENAME_TIMEOUT_S
+        else:
+            try:
+                value = float(raw)
+            except ValueError as exc:
+                raise ValueError(f"{RENAME_TIMEOUT_ENV} must be a number of seconds: {raw!r}") from exc
+    if value < 0:
+        raise ValueError(f"rename timeout must be >= 0 seconds: {value!r}")
+    return value
+
+
+def rename_with_retry(
+    src: Path,
+    dst: Path,
+    attempts: int | None = None,
+    timeout_s: float | None = None,
+    initial_delay_s: float = 0.5,
+    max_delay_s: float = 5.0,
+    _sleep=time.sleep,
+    _monotonic=time.monotonic,
+) -> None:
+    """Rename thư mục trên Windows hay bị chặn lâu bởi AV/pCloud sync/rclone
+    hoặc dev server đang giữ handle — retry theo deadline cấu hình được
+    (mặc định ~60s, env GLYPHJET_SYNC_RENAME_TIMEOUT_S ghi đè) với backoff
+    tăng dần, rồi fail cứng kèm lỗi cuối cùng. Retry chỉ giảm thiểu, không
+    cam kết chữa mọi khoá file.
+
+    `attempts` (nếu truyền) là trần số lượt phụ thêm tương thích ngược;
+    mặc định không trần lượt — deadline quyết định."""
+    timeout = _rename_timeout_s(timeout_s)
+    deadline = _monotonic() + timeout
+    delay = max(0.0, float(initial_delay_s))
+    attempt = 0
+    last_error: OSError | None = None
+    while True:
+        attempt += 1
         try:
             src.rename(dst)
             return
-        except OSError:
-            if attempt == attempts - 1:
-                raise
-            time.sleep(0.5)
+        except OSError as error:
+            last_error = error
+            if attempts is not None and attempt >= attempts:
+                break
+            remaining = deadline - _monotonic()
+            if remaining <= 0:
+                break
+            _sleep(min(delay, remaining))
+            delay = min(max_delay_s, delay * 2 if delay > 0 else initial_delay_s)
+    message = (
+        f"rename_with_retry: giving up after {attempt} attempt(s) over {timeout:g}s: "
+        f"{src} -> {dst}: last error: {last_error}"
+    )
+    print(f"ERROR: {message}", file=sys.stderr)
+    raise OSError(message) from last_error
+
+
+def swap_staging_into_place(staging: Path, out_dir: Path) -> None:
+    """Thay output cũ bằng staging theo kiểu có rollback: output cũ chỉ bị
+    rename sang backup sau khi staging đã sẵn sàng; rename staging lỗi ->
+    trả backup về nguyên vẹn. Rename backup lỗi lần đầu -> fail cứng với
+    output cũ nguyên vẹn (chưa bị đụng)."""
+    backup: Path | None = None
+    if out_dir.exists():
+        backup = out_dir.with_name(f"icons.backup-{os.getpid()}")
+        if backup.exists():
+            shutil.rmtree(backup)
+        rename_with_retry(out_dir, backup)
+    try:
+        rename_with_retry(staging, out_dir)
+    except OSError:
+        if backup is not None and backup.exists() and not out_dir.exists():
+            try:
+                rename_with_retry(backup, out_dir)
+            except OSError as rollback_error:
+                print(
+                    f"ERROR: rollback failed: {backup} -> {out_dir}: {rollback_error}; "
+                    f"backup preserved at {backup}",
+                    file=sys.stderr,
+                )
+                raise OSError(
+                    f"rollback failed: backup preserved at {backup} (restore manually): {rollback_error}"
+                ) from rollback_error
+        raise
+    if backup is not None:
+        shutil.rmtree(backup, ignore_errors=True)
 
 
 def fail(message: str) -> None:
@@ -215,22 +299,8 @@ def main() -> int:
         (staging / "index.json").write_text(
             json.dumps(compact, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
         )
-        # Thay output theo kiểu có rollback: output cũ chỉ bị xoá sau khi
-        # staging đã vào chỗ. Rename staging lỗi -> trả output cũ về.
-        backup: Path | None = None
-        if OUT_DIR.exists():
-            backup = OUT_DIR.with_name(f"icons.backup-{os.getpid()}")
-            if backup.exists():
-                shutil.rmtree(backup)
-            rename_with_retry(OUT_DIR, backup)
-        try:
-            rename_with_retry(staging, OUT_DIR)
-        except OSError:
-            if backup is not None and backup.exists() and not OUT_DIR.exists():
-                rename_with_retry(backup, OUT_DIR)
-            raise
-        if backup is not None:
-            shutil.rmtree(backup, ignore_errors=True)
+        # Thay output theo kiểu có rollback (xem swap_staging_into_place).
+        swap_staging_into_place(staging, OUT_DIR)
     except SystemExit:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
