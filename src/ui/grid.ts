@@ -100,6 +100,7 @@ export function renderPagedGrid(
   });
   wrap.appendChild(grid);
 
+  const slot = document.getElementById("browse-pager-slot");
   if (slice.pageCount > 1) {
     const pager = document.createElement("div");
     pager.className = "i-pager";
@@ -131,8 +132,12 @@ export function renderPagedGrid(
     });
 
     pager.append(prev, label, next);
-    const slot = document.getElementById("browse-pager-slot");
-    (slot ?? wrap).appendChild(pager);
+    // Replace, never append: re-renders (tab/page switches) must not stack
+    // duplicate pagers in the persistent header slot (UAT bug 2026-12-14).
+    if (slot) slot.replaceChildren(pager);
+    else wrap.appendChild(pager);
+  } else if (slot) {
+    slot.replaceChildren();
   }
 
   return wrap;

@@ -1,10 +1,11 @@
+// @vitest-environment jsdom
 // tests/pagination.test.ts — Task 5: phân trang thay trang (≤120/render).
 // Chạy: pnpm test
 // DOM thật được đo ở lượt chụp app (số node trong #content với group kaomoji
 // 1.538 ô); file này khoá phần logic thuần quyết định trang/cột.
 
 import { describe, expect, it } from "vitest";
-import { BROWSE_PAGE_SIZE, pageColumnTarget, paginateItems } from "../src/ui/grid";
+import { BROWSE_PAGE_SIZE, pageColumnTarget, paginateItems, renderPagedGrid } from "../src/ui/grid";
 import { getItemsInGroup } from "../src/taxonomy";
 
 describe("paginateItems", () => {
@@ -32,6 +33,33 @@ describe("paginateItems", () => {
       pageCount: 2,
       start: 120,
     });
+  });
+});
+
+describe("pager slot (header, replace-not-append)", () => {
+  const many = getItemsInGroup("emoji", "smileys");
+  const few = many.slice(0, 5);
+
+  it("re-rendering keeps exactly one pager in the slot with Page label", () => {
+    document.body.innerHTML = '<span id="browse-pager-slot"></span>';
+    const slot = document.getElementById("browse-pager-slot")!;
+    const noop = () => {};
+    renderPagedGrid(many, 0, noop, noop);
+    renderPagedGrid(many, 1, noop, noop);
+    renderPagedGrid(many, 0, noop, noop);
+    expect(slot.querySelectorAll(".i-pager")).toHaveLength(1);
+    expect(slot.textContent).toContain("Page 1/");
+    expect(slot.textContent).not.toContain("Trang");
+  });
+
+  it("single-page render clears a stale pager from the slot", () => {
+    document.body.innerHTML = '<span id="browse-pager-slot"></span>';
+    const slot = document.getElementById("browse-pager-slot")!;
+    const noop = () => {};
+    renderPagedGrid(many, 0, noop, noop);
+    expect(slot.querySelectorAll(".i-pager")).toHaveLength(1);
+    renderPagedGrid(few, 0, noop, noop);
+    expect(slot.querySelectorAll(".i-pager")).toHaveLength(0);
   });
 });
 
