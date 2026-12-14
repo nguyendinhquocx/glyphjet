@@ -98,7 +98,7 @@ Một mô hình duy nhất: **thay trang**, không append (append kiểu web `Ic
 - ArrowRight/ArrowDown trên ô cuối trang → tự sang trang kế, focus đáp ô tương ứng (cùng cột nếu có, không thì ô đầu trang mới).
 - Ngược lại đối xứng: ArrowLeft/ArrowUp ở ô đầu trang/hàng đầu → về trang trước; ArrowDown/ArrowUp ở hàng cuối/hàng đầu đổi trang giữ cột (clamp hàng ở trang đích).
 - PageDown/PageUp đổi trang giữ cột; nút Prev/Next nhìn thấy ở cuối lưới; nút disabled ở trang biên.
-- Số trang và vị trí hiện rõ bằng chữ (dạng `Trang 2/14`) — không dùng scrollbar thay thế.
+- Số trang và vị trí hiện rõ bằng chữ (`Page 2/14`) ở **đầu hàng tab bên phải** (Prev/Page/Next cùng hàng với Emoji/Symbols/Kaomoji) — không dùng scrollbar thay thế, không đặt thanh dính đè lên lưới khi cuộn. (UAT owner 2026-12-14: chuyển từ thanh sticky dưới đáy lên header phải, nhãn tiếng Anh `Page` thống nhất chrome.)
 
 ### Icons embed lazy (đợt 2)
 
@@ -230,7 +230,7 @@ Thứ tự: đợt 1 (T1–T5) xong và PASS gate mới sang đợt 2 (T6–T9).
   - `D:\pcloud\workspace\code\window\glyphjet\src\styles.css` — pattern: token `:root` hiện có cuối file và rule chip bar đã ẩn scrollbar
 
 ### Task 5: Phân trang thay trang cho browse
-- Acceptance: mô hình thay trang ở Mục Approach (`≤120` ô/render); ArrowRight/Down qua ô cuối tự sang trang kế và focus đáp ô tương ứng; PageUp/PageDown đổi trang giữ cột; nút Prev/Next + chữ `Trang x/y` nhìn thấy; group 1.538 ô không còn dựng toàn bộ DOM.
+- Acceptance: mô hình thay trang ở Mục Approach (`≤120` ô/render); ArrowRight/Down qua ô cuối tự sang trang kế và focus đáp ô tương ứng; PageUp/PageDown đổi trang giữ cột; nút Prev/Next + chữ `Page x/y` ở đầu hàng tab bên phải nhìn thấy; group 1.538 ô không còn dựng toàn bộ DOM.
 - Verify: đo số DOM node sau render group lớn nhất; test tay phím qua lại biên trang và biên đầu/cuối.
 - Files:
   - `D:\pcloud\workspace\code\window\glyphjet\src\ui\grid.ts`, `src\ui\chip-bar.ts`, `src\keyboard-navigation.ts` — pattern: điều hướng grid hiện có trong `keyboard-navigation.ts` (mô hình trang mới, KHÔNG copy append của web)

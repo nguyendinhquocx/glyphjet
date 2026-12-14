@@ -275,23 +275,22 @@ input { font: inherit; }
   line-height: 1.2;
 }
 
-/* Browse pager (Task 5): text buttons, hint-style — visible page position. */
-.i-pager {
-  /* Sticky at the bottom of the scroll viewport: page position stays visible
-     without scrolling past 120 cells ("Trang x/y nhìn thấy"). */
-  position: sticky;
-  bottom: 0;
-  display: flex;
+/* Browse pager: lives in the header tab row (right end), not over the grid. */
+.i-pager-slot {
+  margin-left: auto;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 10px 2px 10px;
-  background: var(--bg);
+}
+
+.i-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .i-pager-btn {
-  min-height: 32px;
-  padding: 0 14px;
+  min-height: 28px;
+  padding: 0 10px;
   color: var(--text-soft);
   background: transparent;
   border: 0;

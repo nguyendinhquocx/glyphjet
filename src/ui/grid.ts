@@ -78,8 +78,8 @@ export function renderGrid(items: IconItem[], onPick: GridPickHandler): HTMLElem
   return grid;
 }
 
-/** Browse-only paged grid: one page of cells + Prev/Next + "Trang x/y".
- * The pager only appears when there is more than one page. */
+/** Browse-only paged grid: one page of cells; pager (Prev/Page x/y/Next)
+ * renders into the tab-bar header slot when present. Only when >1 page. */
 export function renderPagedGrid(
   items: IconItem[],
   page: number,
@@ -117,7 +117,7 @@ export function renderPagedGrid(
 
     const label = document.createElement("span");
     label.className = "i-pager-label";
-    label.textContent = `Trang ${slice.page + 1}/${slice.pageCount}`;
+    label.textContent = `Page ${slice.page + 1}/${slice.pageCount}`;
 
     const next = document.createElement("button");
     next.type = "button";
@@ -131,7 +131,8 @@ export function renderPagedGrid(
     });
 
     pager.append(prev, label, next);
-    wrap.appendChild(pager);
+    const slot = document.getElementById("browse-pager-slot");
+    (slot ?? wrap).appendChild(pager);
   }
 
   return wrap;

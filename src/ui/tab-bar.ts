@@ -27,5 +27,11 @@ export function renderTabBar(
     btn.addEventListener("click", () => onSelect(tab.id));
     bar.appendChild(btn);
   }
+  // Pager slot (UAT 2026-12-14): Prev/Page/Next sits at the right end of
+  // this header row instead of a sticky bar over the grid.
+  const slot = document.createElement("span");
+  slot.id = "browse-pager-slot";
+  slot.className = "i-pager-slot";
+  bar.appendChild(slot);
   return bar;
 }
