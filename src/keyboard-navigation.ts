@@ -87,7 +87,7 @@ function navigateViewbar(
     if (next === index) return;
 
     const nextView = siblings[next]!.dataset.view;
-    if (nextView !== "timer" && nextView !== "icons" && nextView !== "glyphs") return;
+    if (nextView !== "pdf" && nextView !== "timer" && nextView !== "icons" && nextView !== "glyphs") return;
     onViewChange(nextView);
     window.requestAnimationFrame(() => {
       const replacement = document.querySelector<HTMLElement>(
@@ -96,8 +96,15 @@ function navigateViewbar(
       if (replacement) focus(replacement);
     });
   } else if (event.key === "ArrowDown") {
-    // Xuống ô search của view đang active (ở Timer -> nút chạy/dừng).
+    // PDF: xuống control đầu trong chrome; Timer: nút chạy/dừng; picker: search.
     event.preventDefault();
+    if (current.dataset.view === "pdf") {
+      const pdfControl = document.querySelector<HTMLElement>(
+        ".i-pdf-bar button:not(:disabled), .i-pdf-empty button"
+      );
+      if (pdfControl) focus(pdfControl);
+      return;
+    }
     const timerBtn = document.querySelector<HTMLElement>(".i-timer-btn");
     if (timerBtn) focus(timerBtn);
     else focusSearchInput();

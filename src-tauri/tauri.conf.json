@@ -15,8 +15,8 @@
       {
         "label": "spotlight",
         "title": "GlyphJet",
-        "width": 560,
-        "height": 440,
+        "width": 700,
+        "height": 928,
         "minWidth": 420,
         "minHeight": 320,
         "resizable": true,
@@ -30,7 +30,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'"
     }
   },
   "bundle": {

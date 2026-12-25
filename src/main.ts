@@ -10,7 +10,7 @@ import { getDefaultGroup, getGroups, getItemsInGroup } from "./taxonomy";
 import { initSearch, search, type SearchItem } from "./search";
 import { getState, setBrowse, setQuery, setState } from "./state";
 import { copyGlyph } from "./clipboard-bridge";
-import { getSettings, saveBrowseState, savePickerView, savePinOnOpen } from "./settings-bridge";
+import { getSettings, saveBrowseState, savePickerView, savePinOnOpen, updateSettings } from "./settings-bridge";
 import { renderTabBar } from "./ui/tab-bar";
 import { renderChipBar } from "./ui/chip-bar";
 import { renderPagedGrid, setBrowsePageHandler, setIconPageHandler } from "./ui/grid";
@@ -54,6 +54,9 @@ import {
   toggleTimer,
 } from "./timer";
 import type { AppView, IconItem, IconType, PickerView } from "./types";
+import { routeTypeSwitch, viewForHotkey } from "./view-routing";
+import type { PdfViewController } from "./ui/pdf-view";
+import type { LastPdf } from "./types";
 
 const DEBOUNCE_MS = 80;
 // Engine returns the FULLY SORTED list; grouping + the 36/section cap happen
@@ -86,6 +89,38 @@ const copySequencer = createCopySequencer();
 // ---- Timer state ----
 const timerState = createTimerState();
 let timerRaf: number | null = null;
+let lastPdfProgress: LastPdf | null = null;
+let pdfSaveTimer: number | null = null;
+let pdfViewer: PdfViewController | null = null;
+let pdfViewerPromise: Promise<PdfViewController> | null = null;
+let pdfMountGeneration = 0;
+
+function getPdfViewer(): Promise<PdfViewController> {
+  if (pdfViewer) return Promise.resolve(pdfViewer);
+  pdfViewerPromise ??= import("./ui/pdf-view")
+    .then(({ PdfViewController: Controller, installPdfKeyboard }) => {
+      const viewer = new Controller({
+        readFile: (path) => invoke<ArrayBuffer>("read_pdf_bytes", { path }),
+        pickFile: () => invoke<{ path: string; name: string } | null>("pick_pdf_file"),
+        onProgress: schedulePdfProgressSave,
+        onDocumentChange: () => {
+          if (activeView === "pdf") renderChrome();
+        },
+      });
+      installPdfKeyboard({
+        viewer,
+        isActive: () => activeView === "pdf",
+        isModalOpen: () => modalState !== null,
+      });
+      pdfViewer = viewer;
+      return viewer;
+    })
+    .catch((error: unknown) => {
+      pdfViewerPromise = null;
+      throw error;
+    });
+  return pdfViewerPromise;
+}
 
 function ensureSearchInit(): void {
   if (searchInitialized) return;
@@ -111,6 +146,28 @@ function renderContent(): void {
   if (!root) return;
   root.replaceChildren();
 
+  if (activeView === "pdf") {
+    const generation = ++pdfMountGeneration;
+    void getPdfViewer()
+      .then((viewer) => {
+        if (
+          generation !== pdfMountGeneration ||
+          activeView !== "pdf" ||
+          document.getElementById("content") !== root
+        ) {
+          return;
+        }
+        viewer.mount(root, lastPdfProgress);
+      })
+      .catch((error: unknown) => {
+        console.warn("[glyphjet] PDF viewer module failed to load", error);
+        if (generation === pdfMountGeneration && activeView === "pdf") {
+          root.replaceChildren(renderEmpty("PDF viewer could not load."));
+        }
+      });
+    return;
+  }
+  pdfMountGeneration += 1;
   if (activeView === "timer") {
     root.appendChild(
       renderTimerView({
@@ -263,6 +320,8 @@ function renderChrome(restoreInputFocus = false): void {
         onSourceChange: onIconSourceChange,
       })
     );
+  } else if (activeView === "pdf" && pdfViewer?.hasDocument) {
+    chrome.appendChild(pdfViewer.createToolbar());
   }
   // Timer: không render ô search.
 
@@ -282,7 +341,14 @@ function focusSearchInput(): void {
 /** Focus-đáp theo bảng spec: Timer -> nút chạy/dừng; picker -> ô search (caret cuối). */
 function focusViewLanding(): void {
   if (activeView === "timer") focusTimerActionButton();
-  else focusSearchInput();
+  else if (activeView === "pdf") {
+    const generation = pdfMountGeneration;
+    void getPdfViewer()
+      .then((viewer) => {
+        if (generation === pdfMountGeneration && activeView === "pdf") viewer.focusLanding();
+      })
+      .catch((error: unknown) => console.warn("[glyphjet] pdf viewer focus failed", error));
+  } else focusSearchInput();
 }
 
 function goToBrowsePage(page: number, focusGlobalIndex: number): void {
@@ -606,9 +672,39 @@ function onPinChange(pin: boolean): void {
   updateTimerUI();
 }
 
+// ---- PDF progress persistence ----
+
+function schedulePdfProgressSave(progress: LastPdf | null): void {
+  lastPdfProgress = progress;
+  if (pdfSaveTimer !== null) window.clearTimeout(pdfSaveTimer);
+  pdfSaveTimer = window.setTimeout(() => {
+    pdfSaveTimer = null;
+    void updateSettings({ last_pdf: lastPdfProgress }).catch((error: unknown) => {
+      console.warn("[glyphjet] cannot save PDF progress", error);
+    });
+  }, 500);
+}
+
+function flushPdfProgress(): void {
+  if (pdfSaveTimer !== null) {
+    window.clearTimeout(pdfSaveTimer);
+    pdfSaveTimer = null;
+  }
+  const currentProgress = pdfViewer?.getProgressSnapshot();
+  if (currentProgress) lastPdfProgress = currentProgress;
+  void updateSettings({ last_pdf: lastPdfProgress }).catch((error: unknown) => {
+    console.warn("[glyphjet] cannot flush PDF progress", error);
+  });
+}
+
 // ---- View machine + landing ----
 
 function activateView(view: AppView, opts: { focus?: boolean } = {}): void {
+  if (activeView === "pdf" && view !== "pdf") {
+    flushPdfProgress();
+    pdfMountGeneration += 1;
+    pdfViewer?.unmount();
+  }
   if (view !== "timer" && lastPickerView !== view) {
     // Nguồn sự thật duy nhất: cập nhật mỗi khi một picker trở thành active.
     lastPickerView = view;
@@ -639,6 +735,7 @@ async function openSequence(): Promise<void> {
   const settings = await getSettings();
   pinOnOpen = settings.pin_on_open;
   lastPickerView = settings.last_picker_view;
+  lastPdfProgress = settings.last_pdf;
   searchFilter = "all";
   setQuery("");
   iconQuery = "";
@@ -660,7 +757,7 @@ function onPopupShown(): void {
 }
 
 function switchFromTimerWithText(char: string): void {
-  const dest = lastPickerView;
+  const dest = routeTypeSwitch(lastPickerView);
   if (dest === "glyphs") {
     const query = getState().query + char;
     cancelPendingSearch();
@@ -723,20 +820,15 @@ function installMainKeyboard(): void {
     const altGraph =
       typeof event.getModifierState === "function" && event.getModifierState("AltGraph");
 
-    // Ctrl+1/2/3 nhảy view — kể cả khi modal mở (đóng modal rồi nhảy).
-    if (
-      event.ctrlKey &&
-      !altGraph &&
-      !event.metaKey &&
-      !event.altKey &&
-      (event.key === "1" || event.key === "2" || event.key === "3")
-    ) {
-      event.preventDefault();
-      closeModal(false);
-      activateView(event.key === "1" ? "timer" : event.key === "2" ? "icons" : "glyphs", {
-        focus: true,
-      });
-      return;
+    // Ctrl+1..4 nhảy view — kể cả khi modal mở (đóng modal rồi nhảy).
+    if (event.ctrlKey && !altGraph && !event.metaKey && !event.altKey) {
+      const view = viewForHotkey(event.key);
+      if (view) {
+        event.preventDefault();
+        closeModal(false);
+        activateView(view, { focus: true });
+        return;
+      }
     }
 
     if (modalState) {
@@ -760,7 +852,10 @@ function installMainKeyboard(): void {
     if (event.key === "Escape") {
       event.preventDefault();
       if (activeView === "timer" && !pinOnOpen) activateView(lastPickerView, { focus: true });
-      else void invoke("hide_popup").catch(() => undefined);
+      else {
+        if (activeView === "pdf") flushPdfProgress();
+        void invoke("hide_popup").catch(() => undefined);
+      }
       return;
     }
 
@@ -789,6 +884,28 @@ function installMainKeyboard(): void {
   });
 }
 
+async function openPdfFromDrop(path: string): Promise<void> {
+  const viewer = await getPdfViewer();
+  // J3: switch view TRƯỚC khi load — openPath set isLoading đồng bộ nên mount hiện
+  // "Đang mở file…" (J23) ngay; await-load-first làm dead-air vài giây trên file lớn (review F1).
+  void viewer.openPath(path);
+  if (activeView !== "pdf") activateView("pdf", { focus: true });
+  else viewer.focusLanding();
+}
+
+async function registerPdfDragDrop(): Promise<void> {
+  const { installPdfDragDrop } = await import("./pdf-dragdrop");
+  await installPdfDragDrop({
+    onPdfDrop: openPdfFromDrop,
+    onRejectedDrop: () => {
+      void getPdfViewer()
+        .then((viewer) => viewer.noteRejectedDrop())
+        .catch((error: unknown) => console.warn("[glyphjet] PDF viewer module failed to load", error));
+    },
+    isModalOpen: () => modalState !== null,
+  });
+}
+
 /** DEV-only hooks để chụp verify (?seedTimerMs=, ?view=) — production không đọc. */
 function applyDevHooks(): void {
   if (!import.meta.env.DEV || typeof location === "undefined") return;
@@ -796,7 +913,9 @@ function applyDevHooks(): void {
   const seed = Number(params.get("seedTimerMs"));
   if (Number.isFinite(seed) && seed > 0) timerState.accumulatedMs = clampElapsed(seed);
   const view = params.get("view");
-  if (view === "timer" || view === "icons" || view === "glyphs") devLandingOverride = view;
+  if (view === "pdf" || view === "timer" || view === "icons" || view === "glyphs") {
+    devLandingOverride = view;
+  }
 }
 
 async function init(): Promise<void> {
@@ -806,6 +925,9 @@ async function init(): Promise<void> {
   await listen("glyphjet-shown", onPopupShown).catch((error: unknown) => {
     console.warn("[glyphjet] focus event unavailable", error);
   });
+  void registerPdfDragDrop().catch((error: unknown) => {
+    console.warn("[glyphjet] PDF drag-drop unavailable", error);
+  });
 
   // Index build happens while the spotlight is still hidden, so the first
   // hotkey open has browse/search ready instantly.
@@ -813,6 +935,7 @@ async function init(): Promise<void> {
   const settings = await getSettings();
   pinOnOpen = settings.pin_on_open;
   lastPickerView = settings.last_picker_view;
+  lastPdfProgress = settings.last_pdf;
 
   const validType = (["emoji", "symbol", "kaomoji"] as IconType[]).includes(settings.last_type)
     ? settings.last_type

@@ -11,6 +11,7 @@
 mod clipboard;
 mod commands;
 mod hotkey;
+mod pdf;
 mod settings;
 mod tray;
 mod window;
@@ -114,6 +115,8 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::register_hotkey,
+            commands::read_pdf_bytes,
+            commands::pick_pdf_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GlyphJet");

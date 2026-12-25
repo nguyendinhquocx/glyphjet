@@ -9,6 +9,9 @@ export default defineConfig({
       ignored: ["**/src-tauri/**", "**/.build/**"],
     },
   },
+  optimizeDeps: {
+    exclude: ["pdfjs-dist"],
+  },
   build: {
     target: "es2022",
     outDir: "dist",

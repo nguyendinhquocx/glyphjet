@@ -4,7 +4,7 @@
 // field mới có serde default riêng để settings cũ thiếu field vẫn load
 // nguyên vẹn (thêm field trần làm hỏng cả struct và mất toàn bộ settings).
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_store::StoreExt;
@@ -20,6 +20,33 @@ fn default_last_picker_view() -> String {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LastPdf {
+    pub path: String,
+    pub page: u32,
+    pub scroll_ratio: f32,
+    pub zoom: f32,
+}
+
+fn deserialize_last_pdf_tolerant<'de, D>(deserializer: D) -> Result<Option<LastPdf>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    match Option::<LastPdf>::deserialize(deserializer) {
+        Ok(Some(pdf))
+            if !pdf.path.trim().is_empty()
+                && pdf.page > 0
+                && pdf.scroll_ratio.is_finite()
+                && (0.0..=1.0).contains(&pdf.scroll_ratio)
+                && pdf.zoom.is_finite()
+                && pdf.zoom > 0.0 =>
+        {
+            Ok(Some(pdf))
+        }
+        Ok(None) | Ok(Some(_)) | Err(_) => Ok(None),
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Settings {
     pub hotkey: String,
     pub launch_on_startup: bool,
@@ -30,6 +57,8 @@ pub struct Settings {
     pub pin_on_open: bool,
     #[serde(default = "default_last_picker_view")]
     pub last_picker_view: String,
+    #[serde(default, deserialize_with = "deserialize_last_pdf_tolerant")]
+    pub last_pdf: Option<LastPdf>,
     /// Field lạ (của phiên bản khác) phải sống sót qua round-trip:
     /// thiếu flatten thì Rust bỏ chúng và lần save đầu tiên xoá sạch.
     #[serde(flatten)]
@@ -46,6 +75,7 @@ impl Default for Settings {
             last_category: "smileys".to_string(),
             pin_on_open: true,
             last_picker_view: "glyphs".to_string(),
+            last_pdf: None,
             extra: BTreeMap::new(),
         }
     }
@@ -107,6 +137,54 @@ mod tests {
         assert_eq!(settings.last_category, "math");
         assert!(settings.pin_on_open);
         assert_eq!(settings.last_picker_view, "glyphs");
+        assert!(settings.last_pdf.is_none());
+    }
+
+    #[test]
+    fn valid_last_pdf_deserializes_without_losing_other_settings() {
+        let raw = serde_json::json!({
+            "hotkey": "Ctrl+J",
+            "launch_on_startup": false,
+            "popup_position": "center",
+            "last_type": "symbol",
+            "last_category": "math",
+            "pin_on_open": false,
+            "last_picker_view": "pdf",
+            "last_pdf": {
+                "path": "C:/docs/sample.pdf",
+                "page": 12,
+                "scroll_ratio": 0.5,
+                "zoom": 1.5
+            }
+        });
+        let settings: Settings = serde_json::from_value(raw).expect("valid PDF state loads");
+        assert_eq!(settings.hotkey, "Ctrl+J");
+        assert_eq!(settings.last_picker_view, "pdf");
+        let pdf = settings.last_pdf.expect("PDF progress preserved");
+        assert_eq!(pdf.path, "C:/docs/sample.pdf");
+        assert_eq!(pdf.page, 12);
+        assert_eq!(pdf.scroll_ratio, 0.5);
+        assert_eq!(pdf.zoom, 1.5);
+    }
+
+    #[test]
+    fn malformed_last_pdf_becomes_none_without_resetting_settings() {
+        let raw = serde_json::json!({
+            "hotkey": "Ctrl+J",
+            "launch_on_startup": false,
+            "popup_position": "center",
+            "last_type": "symbol",
+            "last_category": "math",
+            "pin_on_open": false,
+            "last_picker_view": "pdf",
+            "last_pdf": {"path": "C:/docs/sample.pdf", "page": "bad"}
+        });
+        let settings: Settings = serde_json::from_value(raw).expect("bad PDF state is tolerated");
+        assert_eq!(settings.hotkey, "Ctrl+J");
+        assert!(!settings.launch_on_startup);
+        assert!(!settings.pin_on_open);
+        assert_eq!(settings.last_picker_view, "pdf");
+        assert!(settings.last_pdf.is_none());
     }
 
     #[test]
@@ -125,9 +203,15 @@ mod tests {
         let settings: Settings = serde_json::from_value(raw).expect("load with unknown fields");
         let value = serde_json::to_value(&settings).expect("serialize");
         assert_eq!(value.get("future_flag"), Some(&serde_json::json!(true)));
-        assert_eq!(value.get("future_nested"), Some(&serde_json::json!({"a": [1, 2]})));
+        assert_eq!(
+            value.get("future_nested"),
+            Some(&serde_json::json!({"a": [1, 2]}))
+        );
         assert_eq!(value.get("pin_on_open"), Some(&serde_json::json!(false)));
-        assert_eq!(value.get("last_picker_view"), Some(&serde_json::json!("icons")));
+        assert_eq!(
+            value.get("last_picker_view"),
+            Some(&serde_json::json!("icons"))
+        );
     }
 
     #[test]

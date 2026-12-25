@@ -1,4 +1,4 @@
-// ui/view-bar.ts — thanh chuyển view Timer | Icons | Glyphs trên cùng
+// ui/view-bar.ts — thanh chuyển view PDF | Timer | Icons | Glyphs trên cùng
 // (SPEC đợt 2 Task 7). Text-only, selected đậm theo D3. ArrowLeft/Right
 // đổi view liền kề và giữ focus (xử lý ở keyboard-navigation); Enter/Space
 // kích hoạt bằng click native.
@@ -6,6 +6,7 @@
 import type { AppView } from "../types";
 
 const VIEWS: { id: AppView; label: string }[] = [
+  { id: "pdf", label: "PDF" },
   { id: "timer", label: "Timer" },
   { id: "icons", label: "Icons" },
   { id: "glyphs", label: "Glyphs" },

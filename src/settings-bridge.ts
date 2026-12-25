@@ -1,7 +1,8 @@
 // settings-bridge.ts — wrap invoke('get_settings')/save_settings.
 
 import { invoke } from "@tauri-apps/api/core";
-import type { PickerView, Settings } from "./types";
+import { clampPdfZoom } from "./pdf-state";
+import type { LastPdf, PickerView, Settings } from "./types";
 
 let cached: Settings | null = null;
 
@@ -15,20 +16,52 @@ const DEFAULT_SETTINGS: Settings = {
   // pin Bật + lastPickerView Glyphs, giữ nguyên mọi field cũ (Task 9).
   pin_on_open: true,
   last_picker_view: "glyphs",
+  last_pdf: null,
 };
 
 /** Chuẩn hoá settings thô (kể cả bản cũ thiếu field đợt 2 hoặc giá trị lạ)
  * về Settings đầy đủ — pure, test được không cần Tauri runtime. */
 export function normalizeSettings(raw: Partial<Settings> | null | undefined): Settings {
   const base = { ...DEFAULT_SETTINGS, ...(raw ?? {}) };
-  if (base.last_picker_view !== "icons" && base.last_picker_view !== "glyphs") {
+  if (
+    base.last_picker_view !== "pdf" &&
+    base.last_picker_view !== "icons" &&
+    base.last_picker_view !== "glyphs"
+  ) {
     base.last_picker_view = "glyphs";
   }
+  base.last_pdf = normalizeLastPdf(base.last_pdf);
   if (typeof base.pin_on_open !== "boolean") base.pin_on_open = true;
   if (base.last_type !== "emoji" && base.last_type !== "symbol" && base.last_type !== "kaomoji") {
     base.last_type = "emoji";
   }
   return base;
+}
+
+function normalizeLastPdf(value: unknown): LastPdf | null {
+  if (!value || typeof value !== "object") return null;
+  const candidate = value as Partial<LastPdf>;
+  if (
+    typeof candidate.path !== "string" ||
+    candidate.path.trim() === "" ||
+    !Number.isInteger(candidate.page) ||
+    (candidate.page ?? 0) < 1 ||
+    typeof candidate.scroll_ratio !== "number" ||
+    !Number.isFinite(candidate.scroll_ratio) ||
+    candidate.scroll_ratio < 0 ||
+    candidate.scroll_ratio > 1 ||
+    typeof candidate.zoom !== "number" ||
+    !Number.isFinite(candidate.zoom) ||
+    candidate.zoom <= 0
+  ) {
+    return null;
+  }
+  return {
+    path: candidate.path,
+    page: candidate.page as number,
+    scroll_ratio: candidate.scroll_ratio,
+    zoom: clampPdfZoom(candidate.zoom),
+  };
 }
 
 export async function getSettings(): Promise<Settings> {

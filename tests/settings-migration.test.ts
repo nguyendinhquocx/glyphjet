@@ -23,6 +23,7 @@ describe("normalizeSettings (migration)", () => {
     expect(normalized.last_category).toBe("math");
     expect(normalized.pin_on_open).toBe(true);
     expect(normalized.last_picker_view).toBe("glyphs");
+    expect(normalized.last_pdf).toBeNull();
   });
 
   it("giữ pin/lastPickerView đã lưu (round-trip không đổi)", () => {
@@ -30,6 +31,7 @@ describe("normalizeSettings (migration)", () => {
       ...OLD_SETTINGS,
       pin_on_open: false,
       last_picker_view: "icons",
+      last_pdf: null,
     };
     expect(normalizeSettings(saved)).toEqual(saved);
     expect(normalizeSettings(normalizeSettings(OLD_SETTINGS))).toEqual(
@@ -37,9 +39,42 @@ describe("normalizeSettings (migration)", () => {
     );
   });
 
+  it("giữ last_picker_view=pdf qua normalize", () => {
+    const saved = { ...OLD_SETTINGS, last_picker_view: "pdf" } as unknown as Settings;
+    expect(normalizeSettings(saved).last_picker_view).toBe("pdf");
+  });
+
   it("last_picker_view không bao giờ là timer/giá trị lạ -> glyphs", () => {
     const weird = { ...OLD_SETTINGS, last_picker_view: "timer" } as unknown as Settings;
     expect(normalizeSettings(weird).last_picker_view).toBe("glyphs");
+  });
+
+  it("last_pdf sai shape không làm mất settings khác", () => {
+    const weird = {
+      ...OLD_SETTINGS,
+      pin_on_open: false,
+      last_picker_view: "pdf",
+      last_pdf: { path: "C:/x.pdf", page: -1, scroll_ratio: 1.2, zoom: 1 },
+    } as unknown as Settings;
+    const normalized = normalizeSettings(weird);
+    expect(normalized.last_pdf).toBeNull();
+    expect(normalized.hotkey).toBe("Ctrl+J");
+    expect(normalized.pin_on_open).toBe(false);
+    expect(normalized.last_picker_view).toBe("pdf");
+  });
+
+  it("last_pdf hợp lệ giữ tiến độ và clamp zoom", () => {
+    const saved = {
+      ...OLD_SETTINGS,
+      last_picker_view: "pdf",
+      last_pdf: { path: "C:/x.pdf", page: 4, scroll_ratio: 0.25, zoom: 4 },
+    } as unknown as Settings;
+    expect(normalizeSettings(saved).last_pdf).toEqual({
+      path: "C:/x.pdf",
+      page: 4,
+      scroll_ratio: 0.25,
+      zoom: 3,
+    });
   });
 
   it("pin_on_open không phải boolean -> true; null/undefined -> toàn mặc định", () => {

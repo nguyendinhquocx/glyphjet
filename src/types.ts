@@ -21,6 +21,13 @@ export interface TaxonomyGroup {
 
 export type Taxonomy = Record<IconType, TaxonomyGroup[]>;
 
+export interface LastPdf {
+  path: string;
+  page: number;
+  scroll_ratio: number;
+  zoom: number;
+}
+
 export interface Settings {
   hotkey: string;
   launch_on_startup: boolean;
@@ -29,15 +36,17 @@ export interface Settings {
   last_category: string;
   /** Đợt 2: mở app vào Timer (mặc định Bật). Migration: field thiếu -> true. */
   pin_on_open: boolean;
-  /** Đợt 2: picker gần nhất (chỉ icons/glyphs, không bao giờ timer). Thiếu -> glyphs. */
+  /** Picker gần nhất (không bao giờ Timer). Thiếu -> glyphs. */
   last_picker_view: PickerView;
+  /** PDF cuối cùng và vị trí đọc đã lưu; null khi chưa mở file. */
+  last_pdf: LastPdf | null;
 }
 
-/** Ba view của popup: Timer + hai picker. */
-export type AppView = "timer" | "icons" | "glyphs";
+/** Bốn view của popup: PDF + Timer + hai picker. */
+export type AppView = "pdf" | "timer" | "icons" | "glyphs";
 
 /** Picker gần nhất — nguồn sự thật duy nhất khi ghim Tắt / Esc / type-to-switch. */
-export type PickerView = "icons" | "glyphs";
+export type PickerView = "pdf" | "icons" | "glyphs";
 
 export type UIMode = "browse" | "search";
 

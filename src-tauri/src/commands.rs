@@ -1,6 +1,6 @@
 // commands.rs — Tauri IPC boundary. Frontend calls only these commands.
 
-use crate::{clipboard, hotkey, settings::Settings, window};
+use crate::{clipboard, hotkey, pdf, settings::Settings, window};
 use tauri::{Manager, Runtime};
 
 /// Copy glyph text thuần (CF_UNICODETEXT) vào clipboard.
@@ -52,4 +52,16 @@ pub fn register_hotkey<R: Runtime>(
     accelerator: String,
 ) -> Result<bool, String> {
     hotkey::register(&app, &accelerator)
+}
+
+/// Read a validated PDF as raw IPC bytes (never JSON-serialize Vec<u8>).
+#[tauri::command]
+pub async fn read_pdf_bytes(path: String) -> Result<tauri::ipc::Response, String> {
+    pdf::read_pdf_bytes(&path).map(tauri::ipc::Response::new)
+}
+
+/// Open the native PDF-only picker without blocking the WebView main thread.
+#[tauri::command]
+pub async fn pick_pdf_file() -> Option<pdf::PickedPdf> {
+    pdf::pick_pdf_file().await
 }
