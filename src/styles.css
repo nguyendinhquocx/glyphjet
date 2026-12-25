@@ -665,8 +665,11 @@ input { font: inherit; }
 .i-pdf-page {
   position: relative;
   min-height: 1px;
-  overflow: visible;
+  overflow: hidden;
 }
+
+#content.i-pdf-content:focus-visible,
+.i-pdf-stack:focus-visible { outline: none; }
 
 .i-pdf-page-surface {
   position: relative;

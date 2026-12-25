@@ -179,9 +179,12 @@ export class PdfViewController {
 
     const fileControls = document.createElement("div");
     fileControls.className = "i-pdf-bar-group i-pdf-bar-actions";
+    // J26 (UAT owner 2026-12-25): nút −/+ cho discoverability — Ctrl+wheel vẫn là đường chính.
+    const zoomOut = this.createBarButton("−", "Thu nhỏ (hoặc Ctrl+lăn)", () => this.zoomStep(-0.1));
+    const zoomIn = this.createBarButton("+", "Phóng to (hoặc Ctrl+lăn)", () => this.zoomStep(0.1));
     const fit = this.createBarButton("Fit", "Fit page width", () => this.resetFitWidth());
     const open = this.createBarButton("Mở file", "Mở file PDF", () => void this.pickAndOpen());
-    fileControls.append(fit, open);
+    fileControls.append(zoomOut, fit, zoomIn, open);
     bar.append(pageControls, fileControls);
 
     this.toolbar = { previous, next, label, fit, open };
@@ -249,9 +252,12 @@ export class PdfViewController {
   }
 
   zoomByWheel(deltaY: number): void {
+    this.zoomStep(deltaY < 0 ? 0.1 : -0.1);
+  }
+
+  zoomStep(delta: number): void {
     const currentScale = this.currentScale();
-    const direction = deltaY < 0 ? 1 : -1;
-    const nextScale = clampPdfZoom(Math.round((currentScale + direction * 0.1) * 10) / 10);
+    const nextScale = clampPdfZoom(Math.round((currentScale + delta) * 10) / 10);
     if (nextScale === currentScale) return;
     this.fitWidth = false;
     this.zoom = nextScale;
@@ -483,7 +489,7 @@ export class PdfViewController {
       const size = this.pageSizes.get(slot.pageNumber) ?? this.pageSizes.get(1) ?? DEFAULT_PAGE_SIZE;
       const scale = this.scaleForSize(size, availableWidth);
       if (slot.renderedScale === scale || slot.loadingScale === scale) continue;
-      this.clearSlot(slot);
+      // Không clearSlot — giữ canvas cũ hiển thị, renderSlot render detached rồi swap (không nháy, UAT owner 2026-12-25).
       slot.loadingScale = scale;
       void this.renderSlot(slot);
     }
@@ -494,6 +500,17 @@ export class PdfViewController {
     const stack = this.stack;
     if (!pdfDocument || !stack) return;
     const generation = slot.generation;
+
+    const pendingSize = this.pageSizes.get(slot.pageNumber) ?? this.pageSizes.get(1) ?? DEFAULT_PAGE_SIZE;
+    slot.loadingScale = this.scaleForSize(pendingSize, this.contentWidth());
+    try {
+      slot.renderTask?.cancel();
+    } catch {
+      // Task đã xong thì reject cancellation — không còn gì để cancel.
+    }
+    slot.textRenderer?.cancel();
+    slot.renderTask = null;
+    slot.textRenderer = null;
 
     try {
       const page = await pdfDocument.getPage(slot.pageNumber);
@@ -507,11 +524,16 @@ export class PdfViewController {
       this.restoreScrollRatio(previousRatio);
 
       const viewport = page.getViewport({ scale: this.scaleForSize(originalSize, this.contentWidth()) });
+      const margin = Math.max(0, (this.stackWidth() - viewport.width) / 2);
       const surface = window.document.createElement("div");
       surface.className = "i-pdf-page-surface";
       surface.style.width = `${viewport.width}px`;
       surface.style.height = `${viewport.height}px`;
-      surface.style.marginLeft = `${Math.max(0, (this.stackWidth() - viewport.width) / 2)}px`;
+      // TextLayer đo getBoundingClientRect khi render — surface phải ATTACHED, nhưng giữ
+      // canvas cũ hiển thị chống nháy: đè surface absolute lên slot, swap sau khi render xong.
+      surface.style.position = "absolute";
+      surface.style.top = "0";
+      surface.style.left = `${margin}px`;
       const canvas = window.document.createElement("canvas");
       canvas.className = "i-pdf-canvas";
       canvas.width = Math.ceil(viewport.width * (window.devicePixelRatio || 1));
@@ -524,7 +546,7 @@ export class PdfViewController {
       textLayerElement.className = "textLayer i-pdf-text";
       textLayerElement.style.setProperty("--total-scale-factor", String(viewport.scale));
       surface.append(canvas, textLayerElement);
-      slot.element.replaceChildren(surface);
+      slot.element.append(surface);
       slot.page = page;
 
       const outputScale = window.devicePixelRatio || 1;
@@ -552,6 +574,12 @@ export class PdfViewController {
         textLayerElement.replaceChildren();
         console.warn("[glyphjet] PDF text layer unavailable", textResult.reason);
       }
+      // Swap khi render xong — canvas cũ giữ nguyên tới đây, không nháy (UAT owner 2026-12-25).
+      surface.style.position = "";
+      surface.style.top = "";
+      surface.style.left = "";
+      surface.style.marginLeft = `${margin}px`;
+      slot.element.replaceChildren(surface);
       slot.renderTask = null;
       slot.loadingScale = null;
       slot.renderedScale = viewport.scale;
@@ -560,15 +588,18 @@ export class PdfViewController {
         slot.renderTask = null;
         slot.textRenderer = null;
         slot.loadingScale = null;
-        slot.renderedScale = null;
-        slot.element.replaceChildren();
-        if (!isCancelled(error)) {
-          console.warn("[glyphjet] PDF page render failed", error);
-          // J25: không bao giờ trang trắng câm — decode lỗi phải có hint user-facing.
+        if (isCancelled(error)) return;
+        if (slot.renderedScale === null) {
+          // Slot chưa có canvas cũ — decode lỗi phải báo user, không trắng câm (J25).
+          slot.element.replaceChildren();
           const hint = window.document.createElement("p");
           hint.className = "i-pdf-page-error";
           hint.textContent = "Trang không hiển thị được.";
           slot.element.append(hint);
+        } else {
+          // Có canvas cũ — giữ hiển thị; chỉ dọn surface absolute đang render dở (nếu đã append).
+          if (slot.element.childElementCount > 1) slot.element.lastElementChild?.remove();
+          console.warn("[glyphjet] PDF page re-render failed — giữ canvas cũ", error);
         }
       }
     }
@@ -617,7 +648,7 @@ export class PdfViewController {
   private applyLayoutPreservingProgress(): void {
     this.stack?.style.removeProperty("--pdf-zoom-interim");
     const ratio = this.currentScrollRatio();
-    for (const slot of this.slots) this.clearSlot(slot);
+    // Không clearSlot — canvas cũ giữ nguyên tới khi render mới swap (không nháy, UAT owner 2026-12-25).
     this.reflowStack();
     this.restoreScrollRatio(ratio);
     this.updateViewportState();
