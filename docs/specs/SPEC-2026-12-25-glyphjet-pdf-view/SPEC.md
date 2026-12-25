@@ -41,7 +41,7 @@ View "PDF" mới: chọn file/kéo-thả, đọc nhanh trong popup, lưu tiến 
 3. Phím tắt đánh lại: **Ctrl+1=PDF, Ctrl+2=Timer, Ctrl+3=Icons, Ctrl+4=Glyphs**.
 4. Cửa sổ **default 700×928 logical px** (đo từ ảnh owner: 1050×1390 vật lý @ scale 1.5, màn 2560×1600) — sửa `tauri.conf.json`; resizable min 420×320; `window-state` plugin persist kích thước kéo; không tự nở/thu theo view.
 5. MVP: cuộn, fit-width mặc định + Ctrl+wheel zoom (clamp 0.5–3.0) + nút Fit reset, chỉ số trang "X / Y", lưu tiến độ, **chọn chữ + copy native**. Không Ctrl+F (defer).
-6. Esc từ PDF → ẩn; mở lại land PDF (pin off)/Timer (pin on).
+6. Esc từ PDF → ẩn; mở lại land PDF (pin off)/Timer (pin on). **(AMENDED 2026-12-26 bởi owner UAT vòng 4 — xem §13: mở lại giữ PDF bất kể pin on; Icons/Glyphs với pin on vẫn land Timer.)**
 7. Type-to-switch từ Timer khi `lastPickerView=pdf` → route glyphs.
 8. File mới (dialog/kéo-thả) thay file cũ từ trang 1; file mất → empty state nút chọn lại.
 9. RAM: giữ document trong khi app chạy; mở file mới **destroy-first** doc cũ ngay khi bắt đầu load (J18); load FAIL → empty state + nút chọn lại, không phục hồi doc cũ (trade-off RAM predictable, arch §7).
@@ -177,3 +177,9 @@ Reviewer độc lập (run `71853f5e`, ≠ tác giả annex): **NEEDS REVISION �
 - **Native CDP verify (dev window `com.quoc.glyphjet.dev`, sample 198-trang + sách thật 304 trang):** 5 canvas non-blank + stack 304 trang; restore trang 59/60; focus viewbar giữ qua async load (←/→ đổi view đúng, không thành nhảy trang — F12); zoom multi-step không blank; **J28**: alternating wheel không ctrl → canvasW giữ 671px (chỉ scroll), Ctrl+wheel ×3 → 856.8px, Fit → 671px; **J29**: Fit → + ×2 → scrollLeft 63/125 (giữa), h-scroll 94 → switch view/reload → 94 restored, reload app restore đúng zoom + trang + x-anchor.
 - **Owner UAT:** vòng 1 (2026-12-25) — nút −/+ zoom, không nháy, viền focus, text layer đo đúng; vòng 2 — bỏ pinch heuristic (J28, "rác"), nút +/−; vòng 3 — chốt **"uat pas"** (2026-12-25) sau fix J29 (lưu vị trí ngang theo sách).
 - **Release 0.3.0 (2026-12-26):** version bump `1c7136b`; `pnpm tauri build` → `GlyphJet_0.3.0_x64-setup.exe` (NSIS 5,437,893 B), `GlyphJet_0.3.0_x64_en-US.msi` (6,213,632 B) — installer to hơn 0.2.0 (+648KB) do pdf.js worker/chunk + wasm + code PDF. README/GitHub release/landing chưa cập nhật trong đợt này (cần owner cho phép publish public + Contact gate cho README).
+
+## 13. Amendment 2026-12-26 — UAT vòng 4 + public release
+
+**Owner UAT vòng 4 (2026-12-26) — landing khi pin-on-open bật:** Esc từ PDF rồi `Alt+;` mở lại trước đây land Timer vì `pin_on_open` ép Timer. Chốt lại: PDF không bị Timer cướp view — đang ở PDF thì mở lại vẫn PDF; đang ở Timer thì Timer; ở Icons/Glyphs với pin on vẫn Timer; pin off giữ nguyên `last_picker_view`. Hiện thực: `resolveLandingView(activeView, lastPickerView, pinOnOpen)` trong `src/view-routing.ts`, dùng ở `openSequence` (`src/main.ts`); test 2 case mới trong `tests/pdf-routing.test.ts` (tổng 116/116). Commit `dfdd4ae`; rebuild MSI/NSIS 0.3.0 (cùng version, 01:08) và cài lại local.
+
+**Public release 0.3.0 (2026-12-26):** README 0.3.0 (`2617e6a` — bốn view, PDF reader, Ctrl+1..4, pdf.js credits); Contact pack glyphjet rebuild + self-approve sau eval PASS + deploy Worker `e9ddcb90-4513-4352-942a-d9e11cf8d5e3` (digest `2936d4f85d62…`, prev `a25f97541584…`, commit contact `19c0d5d` kèm math descriptor hash refresh `3d9dea8`); site glyphjet.quoc.app marker `2936d4f8` (`4551eab` commit + Pages deploy); GitHub release `v0.3.0` (Latest) với asset tên cố định `GlyphJet_x64_en-US.msi` (6,213,632 B) + `GlyphJet_x64-setup.exe` (5,438,094 B) — link `releases/latest/download/...` trả 200; tag trỏ `dfdd4ae` (HEAD main gồm README + landing fix).
