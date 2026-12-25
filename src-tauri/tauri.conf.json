@@ -27,7 +27,8 @@
         "visible": false,
         "center": true,
         "shadow": true,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-pinch"
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-pinch",
+        "zoomHotkeysEnabled": false
       }
     ],
     "security": {
