@@ -28,8 +28,10 @@ describe("PDF state math", () => {
       page: 1,
       scroll_ratio: 0.4,
       page_ratio: 0,
+      page_x_ratio: 0.5,
       zoom: 3,
     });
+    expect(buildLastPdfProgress("C:/docs/a.pdf", 3, 0.4, 1, 0.2, 1.8).page_x_ratio).toBe(1);
   });
 
   it("validates PDF paths case-insensitively", () => {

@@ -26,6 +26,8 @@ export interface LastPdf {
   page: number;
   scroll_ratio: number;
   page_ratio: number;
+  /** J29: vị trí viewport-center theo trục ngang trong trang (0..1, 0.5 = giữa). */
+  page_x_ratio: number;
   zoom: number;
   at?: number;
 }

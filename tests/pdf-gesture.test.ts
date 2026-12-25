@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clampPdfPageRatio,
   pageAnchorScrollTop,
+  pageXAnchorScrollLeft,
   visiblePdfPageRange,
 } from "../src/ui/pdf-view";
 
@@ -22,5 +23,12 @@ describe("PDF view geometry (visible range, page anchor)", () => {
     )).toEqual({ first: 2, last: 4 });
     expect(visiblePdfPageRange([{ top: 0, height: 100 }], 0, 0)).toBeNull();
     expect(visiblePdfPageRange([{ top: 0, height: 0 }], 0, 100)).toBeNull();
+  });
+
+  it("anchors the horizontal viewport center inside the page (J29)", () => {
+    expect(pageXAnchorScrollLeft(0, 1200, 0.75, 600)).toBe(600);
+    expect(pageXAnchorScrollLeft(100, 800, 0.5, 400)).toBe(300);
+    expect(pageXAnchorScrollLeft(0, 600, 0.25, 600)).toBe(0);
+    expect(pageXAnchorScrollLeft(0, 600, 4, 600)).toBe(300);
   });
 });

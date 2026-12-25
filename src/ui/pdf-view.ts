@@ -27,6 +27,11 @@ export function pageAnchorScrollTop(pageTop: number, pageHeight: number, pageRat
   return Math.max(0, pageTop + clampPdfPageRatio(pageRatio) * pageHeight - viewportHeight / 2);
 }
 
+/** J29: scrollLeft để giữ điểm x-ratio của trang tại giữa viewport (anchor ngang). */
+export function pageXAnchorScrollLeft(pageLeft: number, pageWidth: number, xRatio: number, viewportWidth: number): number {
+  return Math.max(0, pageLeft + clampPdfPageRatio(xRatio) * pageWidth - viewportWidth / 2);
+}
+
 export interface PdfPageGeometry {
   top: number;
   height: number;
@@ -144,6 +149,7 @@ export class PdfViewController {
   private currentPage = 1;
   private scrollRatio = 0;
   private pageRatio = 0;
+  private pageXRatio = 0.5;
   private zoom = 1;
   private displayedScale: number | null = null;
   private fitWidth = true;
@@ -247,12 +253,14 @@ export class PdfViewController {
     if (this.root) this.currentPage = this.pageAtViewportCenter();
     this.scrollRatio = this.currentScrollRatio();
     this.pageRatio = this.currentPageRatio();
+    this.pageXRatio = this.currentPageXRatio();
     return buildLastPdfProgress(
       this.documentPath,
       this.currentPage,
       this.scrollRatio,
       this.currentScale(),
-      this.pageRatio
+      this.pageRatio,
+      this.pageXRatio
     );
   }
 
@@ -374,6 +382,9 @@ export class PdfViewController {
     this.currentPage = progress ? Math.max(1, progress.page) : 1;
     this.scrollRatio = progress ? clampPdfScrollRatio(progress.scroll_ratio) : 0;
     this.pageRatio = progress ? clampPdfPageRatio(progress.page_ratio) : 0;
+    this.pageXRatio = progress
+      ? (Number.isFinite(progress.page_x_ratio) ? clampPdfPageRatio(progress.page_x_ratio) : 0.5)
+      : 0.5;
     this.zoom = progress ? clampPdfZoom(progress.zoom) : 1;
     this.fitWidth = progress === null;
     this.pageSizes.clear();
@@ -516,6 +527,7 @@ export class PdfViewController {
     }
     this.reflowStack();
     this.restorePageAnchor(this.currentPage, this.pageRatio);
+    this.restorePageXAnchor(this.currentPage, this.pageXRatio);
     this.updateViewportState();
     if (document.activeElement === document.body) this.focusLanding();
   }
@@ -549,6 +561,7 @@ export class PdfViewController {
     if (pageAtCenter !== this.currentPage) this.currentPage = pageAtCenter;
     this.scrollRatio = this.currentScrollRatio();
     this.pageRatio = this.currentPageRatio();
+    this.pageXRatio = this.currentPageXRatio();
     const currentSlot = this.slots[this.currentPage - 1];
     if (currentSlot?.renderedScale !== null && currentSlot?.renderedScale !== undefined) {
       this.displayedScale = currentSlot.renderedScale;
@@ -642,10 +655,12 @@ export class PdfViewController {
       const originalSize = { width: originalViewport.width, height: originalViewport.height };
       const anchorPage = this.pageAtViewportCenter();
       const anchorRatio = this.pageRatioForPage(anchorPage);
+      const anchorXRatio = this.pageXRatioForPage(anchorPage);
       this.pageSizes.set(slot.pageNumber, originalSize);
       slot.loadingScale = this.scaleForSize(originalSize, this.contentWidth());
       this.reflowStack();
       this.restorePageAnchor(anchorPage, anchorRatio);
+      this.restorePageXAnchor(anchorPage, anchorXRatio);
 
       const viewport = page.getViewport({ scale: this.scaleForSize(originalSize, this.contentWidth()) });
       const margin = Math.max(0, (this.stackWidth() - viewport.width) / 2);
@@ -792,10 +807,12 @@ export class PdfViewController {
     this.stack?.style.removeProperty("--pdf-zoom-interim");
     const anchorPage = this.pageAtViewportCenter();
     const anchorRatio = this.pageRatioForPage(anchorPage);
+    const anchorXRatio = this.pageXRatioForPage(anchorPage);
     this.currentPage = anchorPage;
     // Không clearSlot — canvas cũ giữ nguyên tới khi render mới swap (không nháy, UAT owner 2026-12-25).
     this.reflowStack();
     this.restorePageAnchor(anchorPage, anchorRatio);
+    this.restorePageXAnchor(anchorPage, anchorXRatio);
     this.updateViewportState();
   }
 
@@ -840,6 +857,62 @@ export class PdfViewController {
     return clampPdfPageRatio((viewportCenter - slotRect.top) / slotHeight);
   }
 
+  private currentPageXRatio(): number {
+    return this.pageXRatioForPage(this.currentPage);
+  }
+
+  private pageXGeometry(pageNumber: number): { width: number; margin: number } | null {
+    const size = this.pageSizes.get(pageNumber) ?? this.pageSizes.get(1) ?? DEFAULT_PAGE_SIZE;
+    const scale = this.scaleForSize(size, this.contentWidth());
+    const width = size.width * scale;
+    if (!Number.isFinite(width) || width <= 0) return null;
+    return { width, margin: Math.max(0, (this.stackWidth() - width) / 2) };
+  }
+
+  private pageXRectForPage(pageNumber: number): { left: number; width: number } | null {
+    if (!this.root) return null;
+    const slot = this.slots[pageNumber - 1];
+    if (!slot) return null;
+    const rootRect = this.root.getBoundingClientRect();
+    if (!Number.isFinite(rootRect.left)) return null;
+    // Surface thật thắng layout math — lúc zoomStep đổi this.zoom trước khi reflow,
+    // scaleForSize đã là scale mới còn DOM vẫn layout cũ.
+    const surface = slot.element.querySelector(":scope > .i-pdf-page-surface") as HTMLElement | null;
+    const rect = surface?.getBoundingClientRect();
+    if (rect && Number.isFinite(rect.left) && rect.width > 0) {
+      return { left: rect.left, width: rect.width };
+    }
+    const slotRect = slot.element.getBoundingClientRect();
+    if (!Number.isFinite(slotRect.left)) return null;
+    const geometry = this.pageXGeometry(pageNumber);
+    if (!geometry) return null;
+    return { left: slotRect.left + geometry.margin, width: geometry.width };
+  }
+
+  private pageXRatioForPage(pageNumber: number): number {
+    if (!this.root) return this.pageXRatio;
+    const page = this.pageXRectForPage(pageNumber);
+    if (!page) return this.pageXRatio;
+    const rootRect = this.root.getBoundingClientRect();
+    const centerX = rootRect.left + this.root.clientWidth / 2;
+    return clampPdfPageRatio((centerX - page.left) / page.width);
+  }
+
+  private restorePageXAnchor(pageNumber: number, ratio: number): void {
+    if (this.stack?.style.getPropertyValue("--pdf-zoom-interim")) return;
+    if (!this.root) return;
+    const page = this.pageXRectForPage(pageNumber);
+    if (!page) return;
+    const rootRect = this.root.getBoundingClientRect();
+    const pageLeft = page.left - rootRect.left + this.root.scrollLeft;
+    this.root.scrollLeft = pageXAnchorScrollLeft(
+      pageLeft,
+      page.width,
+      ratio,
+      this.root.clientWidth
+    );
+  }
+
   private currentScale(): number {
     const size = this.pageSizes.get(this.currentPage) ?? this.pageSizes.get(1) ?? DEFAULT_PAGE_SIZE;
     return this.scaleForSize(size, this.contentWidth());
@@ -875,7 +948,8 @@ export class PdfViewController {
         this.currentPage,
         this.currentScrollRatio(),
         this.currentScale(),
-        this.currentPageRatio()
+        this.currentPageRatio(),
+        this.currentPageXRatio()
       )
     );
   }

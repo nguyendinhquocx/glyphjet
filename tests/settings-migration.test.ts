@@ -75,6 +75,7 @@ describe("normalizeSettings (migration)", () => {
       page: 4,
       scroll_ratio: 0.25,
       page_ratio: 0,
+      page_x_ratio: 0.5,
       zoom: 3,
       at: 0,
     });
@@ -104,6 +105,7 @@ describe("normalizeSettings (migration)", () => {
       page: 7,
       scroll_ratio: 0.5,
       page_ratio: 0.7,
+      page_x_ratio: 0.5,
       zoom: 1.2,
       at: 4,
     });
@@ -127,11 +129,15 @@ describe("normalizeSettings (migration)", () => {
       last_pdf: { path: "C:/x.pdf", page: 4, scroll_ratio: 0.25, zoom: 1.5, page_ratio: 4, at: 4.5 },
       pdf_progress: {
         "C:/legacy.pdf": { path: "C:/legacy.pdf", page: 2, scroll_ratio: 0.5, zoom: 1.2 },
+        "C:/x.pdf": { path: "C:/x.pdf", page: 2, scroll_ratio: 0.5, zoom: 1.2, page_x_ratio: 3 },
       },
     } as unknown as Settings;
     const normalized = normalizeSettings(saved);
     expect(normalized.last_pdf?.page_ratio).toBe(1);
+    expect(normalized.last_pdf?.page_x_ratio).toBe(0.5);
     expect(normalized.last_pdf?.at).toBe(0);
     expect(normalized.pdf_progress["C:/legacy.pdf"]?.page_ratio).toBe(0);
+    expect(normalized.pdf_progress["C:/legacy.pdf"]?.page_x_ratio).toBe(0.5);
+    expect(normalized.pdf_progress["C:/x.pdf"]?.page_x_ratio).toBe(1);
   });
 });

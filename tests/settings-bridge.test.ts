@@ -106,6 +106,7 @@ describe("settings bridge save serialization", () => {
       page: 9,
       scroll_ratio: 0.5,
       page_ratio: 0.6,
+      page_x_ratio: 0.5,
       zoom: 1.4,
     });
     await tick();

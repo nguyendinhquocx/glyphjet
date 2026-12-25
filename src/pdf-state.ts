@@ -24,13 +24,15 @@ export function buildLastPdfProgress(
   page: number,
   scrollRatio: number,
   zoom: number,
-  pageRatio = 0
+  pageRatio = 0,
+  pageXRatio = 0.5
 ): LastPdf {
   return {
     path,
     page: Math.max(1, Math.floor(Number.isFinite(page) ? page : 1)),
     scroll_ratio: clampPdfScrollRatio(scrollRatio),
     page_ratio: clampPdfScrollRatio(pageRatio),
+    page_x_ratio: clampPdfScrollRatio(pageXRatio),
     zoom: clampPdfZoom(zoom),
   };
 }

@@ -234,8 +234,45 @@ describe("PDF race, progress and remount regressions", () => {
       page: 1,
       scroll_ratio: 0.5,
       page_ratio: 0.25,
+      page_x_ratio: 0.5,
       zoom: 1.25,
     });
+  });
+
+  it("restores and captures the horizontal viewport-center anchor (J29)", () => {
+    const root = document.createElement("div");
+    const stack = document.createElement("div");
+    const slotElement = document.createElement("div");
+    document.body.append(root);
+    root.append(stack);
+    stack.append(slotElement);
+    Object.defineProperty(root, "clientWidth", { configurable: true, value: 600 });
+    Object.defineProperty(root, "scrollWidth", { configurable: true, value: 1300 });
+    root.getBoundingClientRect = () => ({ left: 0, right: 600, width: 600 } as DOMRect);
+    slotElement.getBoundingClientRect = () => ({ left: -root.scrollLeft } as DOMRect);
+    const viewer = createViewer(async () => new Uint8Array());
+    const state = viewer as unknown as {
+      root: HTMLElement;
+      slots: Array<{ pageNumber: number; element: HTMLElement }>;
+      pageSizes: Map<number, { width: number; height: number }>;
+      fitWidth: boolean;
+      zoom: number;
+      stackWidth: () => number;
+      restorePageXAnchor: (page: number, ratio: number) => void;
+      pageXRatioForPage: (page: number) => number;
+    };
+    Object.assign(state, {
+      root,
+      slots: [{ pageNumber: 1, element: slotElement }],
+      pageSizes: new Map([[1, { width: 300, height: 400 }]]),
+      fitWidth: false,
+      zoom: 4,
+      stackWidth: () => 1200,
+    });
+
+    state.restorePageXAnchor(1, 0.75);
+    expect(root.scrollLeft).toBe(600);
+    expect(state.pageXRatioForPage(1)).toBeCloseTo(0.75, 5);
   });
 
   it("keeps remounted toolbar references and leaves one viewer tab stop", () => {

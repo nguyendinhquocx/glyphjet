@@ -93,6 +93,9 @@ function normalizeLastPdf(value: unknown): LastPdf | null {
     page_ratio: Number.isFinite(candidate.page_ratio)
       ? Math.min(1, Math.max(0, candidate.page_ratio!))
       : 0,
+    page_x_ratio: Number.isFinite(candidate.page_x_ratio)
+      ? Math.min(1, Math.max(0, candidate.page_x_ratio!))
+      : 0.5,
     zoom: Math.min(3, Math.max(0.5, candidate.zoom!)),
     at: Number.isSafeInteger(candidate.at) ? Math.max(0, candidate.at!) : 0,
   };
