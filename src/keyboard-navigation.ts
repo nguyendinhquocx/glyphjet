@@ -4,14 +4,15 @@
 import { getState } from "./state";
 import { BROWSE_PAGE_SIZE, pageColumnTarget, requestBrowsePage, requestIconPage } from "./ui/grid";
 import { focusSelectedViewButton } from "./ui/view-bar";
+import type { AppView } from "./types";
 
 type NavZone = "filter" | "tab" | "chip" | "grid" | "viewbar" | "iconfilter" | "timer";
 
-export function installKeyboardNavigation(): void {
-  document.addEventListener("keydown", handleKeydown);
+export function installKeyboardNavigation(onViewChange: (view: AppView) => void): void {
+  document.addEventListener("keydown", (event) => handleKeydown(event, onViewChange));
 }
 
-function handleKeydown(event: KeyboardEvent): void {
+function handleKeydown(event: KeyboardEvent, onViewChange: (view: AppView) => void): void {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
 
   const target = event.target;
@@ -60,7 +61,7 @@ function handleKeydown(event: KeyboardEvent): void {
       navigateGrid(target as HTMLButtonElement, event);
       break;
     case "viewbar":
-      navigateViewbar(target, event);
+      navigateViewbar(target, event, onViewChange);
       break;
     case "iconfilter":
       navigateIconFilter(target, event);
@@ -71,15 +72,29 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
-function navigateViewbar(current: HTMLElement, event: KeyboardEvent): void {
+function navigateViewbar(
+  current: HTMLElement,
+  event: KeyboardEvent,
+  onViewChange: (view: AppView) => void
+): void {
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    // Nút thường: chỉ chuyển focus, KHÔNG đổi view, clamp không wrap.
+    // Mũi tên đổi view liền kề, clamp không wrap, rồi giữ focus trên view mới.
     event.preventDefault();
     const siblings = Array.from(document.querySelectorAll<HTMLElement>("[data-nav-zone='viewbar']"));
     const index = siblings.indexOf(current);
     if (index < 0) return;
     const next = Math.max(0, Math.min(siblings.length - 1, index + (event.key === "ArrowRight" ? 1 : -1)));
-    if (next !== index) focus(siblings[next]!);
+    if (next === index) return;
+
+    const nextView = siblings[next]!.dataset.view;
+    if (nextView !== "timer" && nextView !== "icons" && nextView !== "glyphs") return;
+    onViewChange(nextView);
+    window.requestAnimationFrame(() => {
+      const replacement = document.querySelector<HTMLElement>(
+        `[data-nav-zone='viewbar'][data-nav-index='${next}']`
+      );
+      if (replacement) focus(replacement);
+    });
   } else if (event.key === "ArrowDown") {
     // Xuống ô search của view đang active (ở Timer -> nút chạy/dừng).
     event.preventDefault();

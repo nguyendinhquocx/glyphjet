@@ -1,7 +1,7 @@
 // ui/view-bar.ts — thanh chuyển view Timer | Icons | Glyphs trên cùng
-// (SPEC đợt 2 Task 7). Text-only, selected đậm theo D3. Nút thường:
-// ArrowLeft/Right chỉ chuyển focus (xử lý ở keyboard-navigation),
-// Enter/Space kích hoạt bằng click native.
+// (SPEC đợt 2 Task 7). Text-only, selected đậm theo D3. ArrowLeft/Right
+// đổi view liền kề và giữ focus (xử lý ở keyboard-navigation); Enter/Space
+// kích hoạt bằng click native.
 
 import type { AppView } from "../types";
 

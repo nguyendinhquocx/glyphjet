@@ -845,7 +845,7 @@ async function init(): Promise<void> {
 
   setBrowsePageHandler(goToBrowsePage);
   setIconPageHandler(goToIconPage);
-  installKeyboardNavigation();
+  installKeyboardNavigation((view) => activateView(view, { focus: false }));
   installMainKeyboard();
   initialized = true;
 
