@@ -17,11 +17,6 @@ import type { LastPdf } from "../types";
 const PAGE_GAP = 12;
 const RENDER_BUFFER_PAGES = 2;
 const DEFAULT_PAGE_SIZE = { width: 612, height: 792 };
-const PINCH_WINDOW_MS = 350;
-const PINCH_EXCURSION = 24;
-const PINCH_ZOOM_FACTOR = 0.0012;
-const PINCH_ZOOM_THRESHOLD = 0.1;
-const PINCH_ZOOM_MAX_STEP = 0.15;
 
 export function clampPdfPageRatio(ratio: number): number {
   if (!Number.isFinite(ratio)) return 0;
@@ -56,45 +51,6 @@ export function visiblePdfPageRange(
     }
   });
   return first === 0 ? null : { first, last };
-}
-
-export interface PinchWheelSample {
-  t: number;
-  dy: number;
-}
-
-export interface PinchGestureState {
-  samples: PinchWheelSample[];
-  latched: boolean;
-  pendingZoomDelta: number;
-}
-
-export function createPinchGestureState(): PinchGestureState {
-  return { samples: [], latched: false, pendingZoomDelta: 0 };
-}
-
-/** Sliding-window, two-direction pinch classifier with a non-quantized zoom accumulator. */
-export function advancePinchGesture(
-  current: PinchGestureState,
-  now: number,
-  deltaY: number
-): { state: PinchGestureState; zoomDelta: number | null } {
-  const samples = current.samples.filter((sample) => now - sample.t < PINCH_WINDOW_MS);
-  let latched = samples.length > 0 && current.latched;
-  samples.push({ t: now, dy: deltaY });
-  const hasPositiveExcursion = samples.some((sample) => sample.dy >= PINCH_EXCURSION);
-  const hasNegativeExcursion = samples.some((sample) => sample.dy <= -PINCH_EXCURSION);
-  if (samples.length >= 3 && hasPositiveExcursion && hasNegativeExcursion) latched = true;
-
-  let pendingZoomDelta = latched
-    ? (current.latched && samples.length > 1 ? current.pendingZoomDelta : 0) + deltaY * PINCH_ZOOM_FACTOR
-    : 0;
-  let zoomDelta: number | null = null;
-  if (latched && Math.abs(pendingZoomDelta) >= PINCH_ZOOM_THRESHOLD) {
-    zoomDelta = Math.max(-PINCH_ZOOM_MAX_STEP, Math.min(PINCH_ZOOM_MAX_STEP, pendingZoomDelta));
-    pendingZoomDelta = 0;
-  }
-  return { state: { samples, latched, pendingZoomDelta }, zoomDelta };
 }
 
 type PdfJsModule = typeof import("pdfjs-dist");
@@ -203,7 +159,6 @@ export class PdfViewController {
   private emptyButton: HTMLButtonElement | null = null;
   private invalidDrop = false;
   private zoomApplyTimer: number | null = null;
-  private pinchGesture = createPinchGestureState();
 
   constructor(private readonly options: PdfViewOptions) {}
 
@@ -251,7 +206,6 @@ export class PdfViewController {
     for (const slot of this.slots) this.clearSlot(slot);
     this.slots = [];
     this.stack = null;
-    this.pinchGesture = createPinchGestureState();
     this.root?.classList.remove("i-pdf-content");
     this.root?.removeAttribute("tabindex");
     this.root?.removeAttribute("aria-label");
@@ -411,7 +365,6 @@ export class PdfViewController {
 
     const token = ++this.loadToken;
     this.invalidDrop = false;
-    this.pinchGesture = createPinchGestureState();
     this.displayedScale = null;
     this.clearLoadingTimer();
     this.isLoading = true;
@@ -484,23 +437,11 @@ export class PdfViewController {
   };
 
   private readonly onWheel = (event: WheelEvent): void => {
-    if (event.ctrlKey) {
-      event.preventDefault();
-      this.zoomByWheel(event.deltaY);
-      return;
-    }
-    // J26b: WebView2 (IsPinchZoomEnabled=false) leak pinch touchpad thành wheel KHÔNG ctrl —
-    // vecto hai ngón kéo ngược nhau hiện là burst dương/âm xen kẽ trong ~350ms. Heuristic:
-    // cửa sổ trượt có cả excursion dương ≥ +24 và âm ≤ −24 → pinch → preventDefault + zoom;
-    // scroll thường (cùng dấu) đi qua native như cũ.
-    const now = performance.now();
-    const pinch = advancePinchGesture(this.pinchGesture, now, event.deltaY);
-    this.pinchGesture = pinch.state;
-    if (pinch.state.latched) {
-      event.preventDefault();
-      if (pinch.zoomDelta !== null) this.zoomStep(pinch.zoomDelta);
-      return;
-    }
+    // J28: pinch 2 ngón đã bỏ (UAT round 3 — heuristic đoán pinch từ wheel làm scroll thường
+    // nhảy zoom). Chỉ Ctrl+wheel zoom; wheel thường để native scroll.
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    this.zoomByWheel(event.deltaY);
   };
 
   private readonly onResize = (): void => {
