@@ -2,10 +2,10 @@
 
 # GlyphJet
 
-Emoji, symbols, kaomoji, SVG icons, and a timer — in one small floating popup for Windows.
+Emoji, symbols, kaomoji, SVG icons, a timer, and a PDF reader — in one small floating popup for Windows.
 
 [![CI](https://github.com/nguyendinhquocx/glyphjet/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyendinhquocx/glyphjet/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.2.0-2ea44f.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
+[![Version](https://img.shields.io/badge/version-0.3.0-2ea44f.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Windows 11](https://img.shields.io/badge/Platform-Windows%2011-0078D4.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
 [![Built with Tauri](https://img.shields.io/badge/Built%20with-Tauri%20v2-FFC131.svg)](https://v2.tauri.app)
@@ -20,7 +20,8 @@ Press `Alt+;` anywhere, find what you need, copy it, and get back to work. **23,
 
 ## Features
 
-- **One popup, three views** — `Timer | Icons | Glyphs`, switched with `Ctrl+1/2/3` or by clicking. `Alt+;` toggles the popup from anywhere.
+- **One popup, four views** — `PDF | Timer | Icons | Glyphs`, switched with `Ctrl+1/2/3/4` or by clicking. `Alt+;` toggles the popup from anywhere.
+- **PDF reader** — open a file with the `Mở file` button or drag-and-drop a `.pdf` onto the popup from any view. Continuous scrolling with a fit-width default; zoom with `Ctrl+wheel` or the `−` / `Fit` / `+` buttons; `←/→` jump pages. Text is selectable and copyable natively. Progress — page, scroll position, and zoom — is remembered per file for the last 12 files, across restarts. PDFs are read locally; nothing is uploaded.
 - **Search that understands Vietnamese** — the same algorithm as [icon.quoc.app](https://icon.quoc.app): diacritics optional (`hình tròn` = `hinh tron`), phrase map (`trai tim` → heart, `mui ten` → arrow), typo tolerance (`haert` → heart), English synonyms, and exact matching when you paste a symbol like `→`.
 - **Glyphs** — 1,895 emoji, 3,091 Unicode symbols, and 9,884 kaomoji. Browse by category with `Prev / Page x/y / Next` in the header, or search across all three at once.
 - **Icons** — 8,998 SVG icons: Tabler (5,093, outline + filled) and Material Symbols outlined (3,905), filterable by source. Click or press `Enter` to copy SVG code to the clipboard; Tabler outline copies at stroke-width 1, 32 px. Press `i` on an icon for its modal — variant switcher plus stroke/size sliders where the variant supports them.
@@ -68,20 +69,23 @@ Press `Alt+;` anywhere, find what you need, copy it, and get back to work. **23,
 
 Download the MSI or NSIS installer for Windows 11 (64-bit) from the **[Releases](https://github.com/nguyendinhquocx/glyphjet/releases)** page and run it. WebView2 is preinstalled on Windows 11.
 
-After installing, press `Alt+;` — the popup opens on the Timer (first press of `Space` starts it). Start typing any letter to jump straight into the picker you used last (Glyphs or Icons); switch views any time with `Ctrl+1/2/3`.
+After installing, press `Alt+;` — the popup opens on the Timer (first press of `Space` starts it). Start typing any letter to jump straight into the picker you used last (Glyphs or Icons); switch views any time with `Ctrl+1/2/3/4` (`PDF`, `Timer`, `Icons`, `Glyphs`), or drop a PDF file onto the popup to open it in the PDF view.
 
 ## Keyboard shortcuts
 
 | Action | Shortcut |
 |---|---|
 | Toggle popup | `Alt+;` (default) |
-| Switch view | `Ctrl+1` Timer · `Ctrl+2` Icons · `Ctrl+3` Glyphs |
+| Switch view | `Ctrl+1` PDF · `Ctrl+2` Timer · `Ctrl+3` Icons · `Ctrl+4` Glyphs |
 | Run / pause / resume timer | `Space` (in Timer) |
 | Reset timer | `Delete` (in Timer) |
 | Copy focused item | Click, or `Enter` — in a search box, `Enter` copies the first result |
 | Icon copy options | `i` on a focused icon cell opens the modal |
 | Move / change page | Arrow keys, `Page Up` / `Page Down` |
-| Close | `Esc`: closes the icon modal; in Timer with “Open in Timer” on, hides the popup, with it off, returns to the last picker; in a picker, hides the popup |
+| PDF: previous / next page | `←` / `→` (in the PDF view) |
+| PDF: scroll | `↑` / `↓`, `Space`, `Page Up` / `Page Down`, `Home` / `End` |
+| PDF: zoom | `Ctrl+wheel`, or the `−` / `Fit` / `+` buttons |
+| Close | `Esc`: closes the icon modal; in Timer with “Open in Timer” on, hides the popup, with it off, returns to the last picker; in a picker or the PDF view, hides the popup |
 
 ## Build from source
 
@@ -124,11 +128,12 @@ Notes:
 ```
 src/          TypeScript frontend (vanilla, no framework) — views, search, keyboard
 src-tauri/    Rust shell — hotkey, window, clipboard, tray, settings
+public/pdfjs/ Wasm codecs for scanned PDFs (JBIG2, OpenJPEG, QCMS) + licenses
 scripts/      sync_data.py, sync_icons.py, build_taxonomy.py, bench-search.mjs
 tests/        search + taxonomy regression (Vitest)
 ```
 
-The Rust shell owns the global hotkey, spotlight window, clipboard, tray, and settings persistence; the frontend renders Timer, Icons, and Glyphs in WebView2. Glyph search is a FlexSearch index with Vietnamese phrase folding, a bounded synonym map, and an exact-glyph fast path — built at startup and queried per keystroke. The Icons index loads lazily on first entering the Icons view, so cold start stays fast.
+The Rust shell owns the global hotkey, spotlight window, clipboard, tray, and settings persistence; the frontend renders the PDF reader, Timer, Icons, and Glyphs in WebView2. The PDF view lazy-loads [pdf.js](https://github.com/mozilla/pdf.js) on first use and keeps the document bytes in Rust memory. Glyph search is a FlexSearch index with Vietnamese phrase folding, a bounded synonym map, and an exact-glyph fast path — built at startup and queried per keystroke. The Icons index loads lazily on first entering the Icons view, so cold start stays fast.
 
 ## Data and credits
 
@@ -137,6 +142,7 @@ The Rust shell owns the global hotkey, spotlight window, clipboard, tray, and se
 - **Kaomoji** — curated from community kaomoji collections, grouped into thematic categories.
 - **Search taxonomy** — shared with the [icon.quoc.app](https://icon.quoc.app) web project; the algorithm and `data.json` stay in sync across both.
 - **Icons** — [Tabler Icons](https://github.com/tabler/tabler-icons) 3.44.0 (MIT; outline and filled) and [Material Symbols](https://www.npmjs.com/package/@material-symbols/svg-400) 0.47.1 outlined (Apache-2.0). Only the variants above ship in the app; assets are generated at build time by `pnpm sync:icons`, not vendored in this repo.
+- **PDF** — [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438 (Apache-2.0), lazy-loaded only when the PDF view first opens. Its wasm codecs (JBIG2 — BSD-3-Clause/PDFium, OpenJPEG — BSD-2-Clause, QCMS — MIT) ship under `public/pdfjs/wasm/` together with their license files.
 
 ## Contributing
 
