@@ -46,6 +46,30 @@ where
     }
 }
 
+/// J27: tiến độ theo từng file — lọc entry hỏng từng phần (không drop cả map), giữ nguyên phần hợp lệ.
+fn deserialize_pdf_progress_tolerant<'de, D>(deserializer: D) -> Result<BTreeMap<String, LastPdf>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = match BTreeMap::<String, serde_json::Value>::deserialize(deserializer) {
+        Ok(map) => map,
+        Err(_) => return Ok(BTreeMap::new()),
+    };
+    Ok(raw
+        .into_iter()
+        .filter_map(|(key, value)| {
+            let pdf = serde_json::from_value::<LastPdf>(value).ok()?;
+            let valid = !pdf.path.trim().is_empty()
+                && pdf.page > 0
+                && pdf.scroll_ratio.is_finite()
+                && (0.0..=1.0).contains(&pdf.scroll_ratio)
+                && pdf.zoom.is_finite()
+                && pdf.zoom > 0.0;
+            valid.then_some((key, pdf))
+        })
+        .collect())
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Settings {
     pub hotkey: String,
@@ -59,6 +83,9 @@ pub struct Settings {
     pub last_picker_view: String,
     #[serde(default, deserialize_with = "deserialize_last_pdf_tolerant")]
     pub last_pdf: Option<LastPdf>,
+    /// J27: tiến độ theo từng file (LRU cap 12 ở TS; Rust chỉ lọc entry hỏng).
+    #[serde(default, deserialize_with = "deserialize_pdf_progress_tolerant")]
+    pub pdf_progress: BTreeMap<String, LastPdf>,
     /// Field lạ (của phiên bản khác) phải sống sót qua round-trip:
     /// thiếu flatten thì Rust bỏ chúng và lần save đầu tiên xoá sạch.
     #[serde(flatten)]
@@ -76,6 +103,7 @@ impl Default for Settings {
             pin_on_open: true,
             last_picker_view: "glyphs".to_string(),
             last_pdf: None,
+            pdf_progress: BTreeMap::new(),
             extra: BTreeMap::new(),
         }
     }

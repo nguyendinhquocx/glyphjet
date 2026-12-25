@@ -22,6 +22,8 @@ interface PdfFileChoice {
 interface PdfViewOptions {
   readFile: (path: string) => Promise<ArrayBuffer | Uint8Array>;
   pickFile: () => Promise<PdfFileChoice | null>;
+  /** J27: tiến độ đã nhớ của path (quay lại file cũ restore đúng chỗ). */
+  resolveProgress: (path: string) => LastPdf | null;
   onProgress: (progress: LastPdf | null) => void;
   onDocumentChange: () => void;
 }
@@ -107,6 +109,8 @@ export class PdfViewController {
   private emptyButton: HTMLButtonElement | null = null;
   private invalidDrop = false;
   private zoomApplyTimer: number | null = null;
+  private pinchWindow: { t: number; dy: number }[] = [];
+  private pinchLatched = false;
 
   constructor(private readonly options: PdfViewOptions) {}
 
@@ -287,6 +291,8 @@ export class PdfViewController {
       this.noteRejectedDrop();
       return false;
     }
+    // J27: tiến độ của file cũ — dialog/drop mở lại file từng đọc vẫn restore đúng chỗ.
+    const progress = restoreProgress ?? this.options.resolveProgress(path);
 
     const token = ++this.loadToken;
     this.invalidDrop = false;
@@ -295,10 +301,10 @@ export class PdfViewController {
     this.loadStartedAt = Date.now();
     this.documentPath = path;
     this.documentName = fileNameFromPath(path);
-    this.currentPage = restoreProgress ? Math.max(1, restoreProgress.page) : 1;
-    this.scrollRatio = restoreProgress ? clampPdfScrollRatio(restoreProgress.scroll_ratio) : 0;
-    this.zoom = restoreProgress ? clampPdfZoom(restoreProgress.zoom) : 1;
-    this.fitWidth = restoreProgress === null;
+    this.currentPage = progress ? Math.max(1, progress.page) : 1;
+    this.scrollRatio = progress ? clampPdfScrollRatio(progress.scroll_ratio) : 0;
+    this.zoom = progress ? clampPdfZoom(progress.zoom) : 1;
+    this.fitWidth = progress === null;
     this.pageSizes.clear();
 
     await this.destroyDocument();
@@ -336,10 +342,10 @@ export class PdfViewController {
       this.isLoading = false;
       this.clearLoadingTimer();
       await this.destroyDocument();
-      if (!restoreProgress) this.options.onProgress(null);
+      if (!progress) this.options.onProgress(null);
       this.options.onDocumentChange();
       const errorCode = typeof error === "string" ? error : error instanceof Error ? error.message : "";
-      this.renderEmpty(restoreProgress ? (errorCode === "not_found" ? "missing" : "restore-error") : "error");
+      this.renderEmpty(progress ? (errorCode === "not_found" ? "missing" : "restore-error") : "error");
       if (errorCode !== "not_found") console.warn("[glyphjet] PDF could not be opened", error);
       return false;
     }
@@ -354,9 +360,29 @@ export class PdfViewController {
   };
 
   private readonly onWheel = (event: WheelEvent): void => {
-    if (!event.ctrlKey) return;
-    event.preventDefault();
-    this.zoomByWheel(event.deltaY);
+    if (event.ctrlKey) {
+      event.preventDefault();
+      this.zoomByWheel(event.deltaY);
+      return;
+    }
+    // J26b: WebView2 (IsPinchZoomEnabled=false) leak pinch touchpad thành wheel KHÔNG ctrl —
+    // vecto hai ngón kéo ngược nhau hiện là burst dương/âm xen kẽ trong ~350ms. Heuristic:
+    // cửa sổ trượt có cả excursion dương ≥ +24 và âm ≤ −24 → pinch → preventDefault + zoom;
+    // scroll thường (cùng dấu) đi qua native như cũ.
+    const now = performance.now();
+    this.pinchWindow = this.pinchWindow.filter((entry) => now - entry.t < 350);
+    if (this.pinchWindow.length === 0) this.pinchLatched = false;
+    this.pinchWindow.push({ t: now, dy: event.deltaY });
+    const hasPos = this.pinchWindow.some((entry) => entry.dy >= 24);
+    const hasNeg = this.pinchWindow.some((entry) => entry.dy <= -24);
+    if (hasPos && hasNeg) this.pinchLatched = true;
+    if (this.pinchLatched) {
+      event.preventDefault();
+      if (Math.abs(event.deltaY) > 1) {
+        this.zoomStep(Math.max(-0.15, Math.min(0.15, event.deltaY * 0.0012)));
+      }
+      return;
+    }
   };
 
   private readonly onResize = (): void => {

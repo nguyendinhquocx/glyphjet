@@ -11,7 +11,7 @@ import { getDefaultGroup, getGroups, getItemsInGroup } from "./taxonomy";
 import { initSearch, search, type SearchItem } from "./search";
 import { getState, setBrowse, setQuery, setState } from "./state";
 import { copyGlyph } from "./clipboard-bridge";
-import { getSettings, saveBrowseState, savePickerView, savePinOnOpen, updateSettings } from "./settings-bridge";
+import { getSettings, lookupPdfProgress, recordPdfProgress, saveBrowseState, savePickerView, savePinOnOpen, updateSettings } from "./settings-bridge";
 import { renderTabBar } from "./ui/tab-bar";
 import { renderChipBar } from "./ui/chip-bar";
 import { renderPagedGrid, setBrowsePageHandler, setIconPageHandler } from "./ui/grid";
@@ -103,6 +103,7 @@ function getPdfViewer(): Promise<PdfViewController> {
       const viewer = new Controller({
         readFile: (path) => invoke<ArrayBuffer>("read_pdf_bytes", { path }),
         pickFile: () => invoke<{ path: string; name: string } | null>("pick_pdf_file"),
+        resolveProgress: (path) => lookupPdfProgress(path),
         onProgress: schedulePdfProgressSave,
         onDocumentChange: () => {
           if (activeView === "pdf") renderChrome();
@@ -680,7 +681,9 @@ function schedulePdfProgressSave(progress: LastPdf | null): void {
   if (pdfSaveTimer !== null) window.clearTimeout(pdfSaveTimer);
   pdfSaveTimer = window.setTimeout(() => {
     pdfSaveTimer = null;
-    void updateSettings({ last_pdf: lastPdfProgress }).catch((error: unknown) => {
+    // J27: last_pdf + map lịch sử per-file (quay lại file cũ restore đúng chỗ).
+    if (lastPdfProgress) recordPdfProgress(lastPdfProgress);
+    else void updateSettings({ last_pdf: null }).catch((error: unknown) => {
       console.warn("[glyphjet] cannot save PDF progress", error);
     });
   }, 500);
@@ -693,7 +696,8 @@ function flushPdfProgress(): void {
   }
   const currentProgress = pdfViewer?.getProgressSnapshot();
   if (currentProgress) lastPdfProgress = currentProgress;
-  void updateSettings({ last_pdf: lastPdfProgress }).catch((error: unknown) => {
+  if (lastPdfProgress) recordPdfProgress(lastPdfProgress);
+  else void updateSettings({ last_pdf: null }).catch((error: unknown) => {
     console.warn("[glyphjet] cannot flush PDF progress", error);
   });
 }

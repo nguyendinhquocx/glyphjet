@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS: Settings = {
   pin_on_open: true,
   last_picker_view: "glyphs",
   last_pdf: null,
+  pdf_progress: {},
 };
 
 /** Chuẩn hoá settings thô (kể cả bản cũ thiếu field đợt 2 hoặc giá trị lạ)
@@ -31,11 +32,42 @@ export function normalizeSettings(raw: Partial<Settings> | null | undefined): Se
     base.last_picker_view = "glyphs";
   }
   base.last_pdf = normalizeLastPdf(base.last_pdf);
+  base.pdf_progress = normalizePdfProgressMap(base.pdf_progress);
   if (typeof base.pin_on_open !== "boolean") base.pin_on_open = true;
   if (base.last_type !== "emoji" && base.last_type !== "symbol" && base.last_type !== "kaomoji") {
     base.last_type = "emoji";
   }
   return base;
+}
+
+/** J27: tiến độ theo từng file — LRU giữ 12 file gần nhất (insertion order = thứ tự dùng). */
+function normalizePdfProgressMap(value: unknown): Record<string, LastPdf> {
+  if (!value || typeof value !== "object") return {};
+  const entries: LastPdf[] = [];
+  for (const raw of Object.values(value as Record<string, unknown>)) {
+    const entry = normalizeLastPdf(raw);
+    if (entry) entries.push(entry);
+  }
+  return Object.fromEntries(entries.slice(-12).map((entry) => [entry.path, entry]));
+}
+
+/** Tiến độ đã nhớ của một path: map trước, last_pdf nếu trùng path sau. */
+export function lookupPdfProgress(path: string): LastPdf | null {
+  const fromMap = cached?.pdf_progress[path];
+  if (fromMap) return fromMap;
+  if (cached?.last_pdf && cached.last_pdf.path === path) return cached.last_pdf;
+  return null;
+}
+
+/** Ghi tiến độ file đang đọc vào last_pdf + map lịch sử (LRU reorder qua normalize). */
+export function recordPdfProgress(snapshot: LastPdf): void {
+  const current = cached ?? DEFAULT_SETTINGS;
+  const history = { ...current.pdf_progress };
+  delete history[snapshot.path];
+  history[snapshot.path] = snapshot;
+  void updateSettings({ last_pdf: snapshot, pdf_progress: history }).catch((error: unknown) => {
+    console.warn("[glyphjet] cannot save PDF progress", error);
+  });
 }
 
 function normalizeLastPdf(value: unknown): LastPdf | null {

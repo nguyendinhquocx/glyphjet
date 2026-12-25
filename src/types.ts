@@ -40,6 +40,8 @@ export interface Settings {
   last_picker_view: PickerView;
   /** PDF cuối cùng và vị trí đọc đã lưu; null khi chưa mở file. */
   last_pdf: LastPdf | null;
+  /** J27: tiến độ theo từng file (LRU 12 file gần nhất) — quay lại file cũ restore đúng chỗ. */
+  pdf_progress: Record<string, LastPdf>;
 }
 
 /** Bốn view của popup: PDF + Timer + hai picker. */

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { normalizeSettings } from "../src/settings-bridge";
-import type { Settings } from "../src/types";
+import type { LastPdf, Settings } from "../src/types";
 
 const OLD_SETTINGS = {
   hotkey: "Ctrl+J",
@@ -32,6 +32,7 @@ describe("normalizeSettings (migration)", () => {
       pin_on_open: false,
       last_picker_view: "icons",
       last_pdf: null,
+      pdf_progress: {},
     };
     expect(normalizeSettings(saved)).toEqual(saved);
     expect(normalizeSettings(normalizeSettings(OLD_SETTINGS))).toEqual(
@@ -82,5 +83,32 @@ describe("normalizeSettings (migration)", () => {
     expect(normalizeSettings(weird).pin_on_open).toBe(true);
     expect(normalizeSettings(null).pin_on_open).toBe(true);
     expect(normalizeSettings(undefined).last_picker_view).toBe("glyphs");
+  });
+
+  it("pdf_progress: entry hỏng bị lọc, entry hợp lệ giữ nguyên (J27)", () => {
+    const saved = {
+      ...OLD_SETTINGS,
+      pdf_progress: {
+        "C:/a.pdf": { path: "C:/a.pdf", page: 7, scroll_ratio: 0.5, zoom: 1.2 },
+        "C:/bad.pdf": { path: "", page: 3, scroll_ratio: 0.5, zoom: 1 },
+        "C:/bad2.pdf": { path: "C:/bad2.pdf", page: -1, scroll_ratio: 0.5, zoom: 1 },
+        "C:/junk.pdf": "not-an-object",
+      },
+    } as unknown as Settings;
+    const normalized = normalizeSettings(saved).pdf_progress;
+    expect(Object.keys(normalized)).toEqual(["C:/a.pdf"]);
+    expect(normalized["C:/a.pdf"]).toEqual({ path: "C:/a.pdf", page: 7, scroll_ratio: 0.5, zoom: 1.2 });
+  });
+
+  it("pdf_progress: LRU giữ tối đa 12 entry gần nhất (J27)", () => {
+    const map: Record<string, LastPdf> = {};
+    for (let i = 1; i <= 14; i++) {
+      map[`C:/b${String(i).padStart(2, "0")}.pdf`] = { path: `C:/b${String(i).padStart(2, "0")}.pdf`, page: i, scroll_ratio: 0.5, zoom: 1 };
+    }
+    const normalized = normalizeSettings({ ...OLD_SETTINGS, pdf_progress: map } as unknown as Settings).pdf_progress;
+    const keys = Object.keys(normalized);
+    expect(keys.length).toBe(12);
+    expect(keys[0]).toBe("C:/b03.pdf");
+    expect(keys[11]).toBe("C:/b14.pdf");
   });
 });
