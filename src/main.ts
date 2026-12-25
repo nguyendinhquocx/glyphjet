@@ -3,6 +3,7 @@
 // ô search. Search input chỉ remount khi đổi browse/search mode, không bị
 // hủy sau từng keystroke.
 
+import "./styles.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getAllItems } from "./data";
