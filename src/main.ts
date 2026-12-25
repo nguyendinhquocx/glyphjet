@@ -60,7 +60,7 @@ import {
   toggleTimer,
 } from "./timer";
 import type { AppView, IconItem, IconType, PickerView } from "./types";
-import { routeTypeSwitch, viewForHotkey } from "./view-routing";
+import { resolveLandingView, routeTypeSwitch, viewForHotkey } from "./view-routing";
 import type { PdfViewController } from "./ui/pdf-view";
 import type { LastPdf } from "./types";
 
@@ -755,7 +755,8 @@ async function openSequence(): Promise<void> {
   iconSearchToken += 1;
   browsePage = 0;
   iconsPage = 0;
-  activateView(pinOnOpen ? "timer" : lastPickerView, { focus: true });
+  // Owner UAT 2026-12-26: PDF không bị Timer-on cướp view khi mở lại.
+  activateView(resolveLandingView(activeView, lastPickerView, pinOnOpen), { focus: true });
 }
 
 function onPopupShown(): void {
