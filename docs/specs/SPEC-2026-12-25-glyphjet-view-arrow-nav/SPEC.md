@@ -1,3 +1,16 @@
+---
+artifact_type: "completed-spec"
+spec_id: "SPEC-2026-12-25-glyphjet-view-arrow-nav"
+status: "archived"
+title: "←/→ đổi view ở hàng tiêu đề"
+archived_at: "2026-12-25T16:09:46+07:00"
+source_file: "SPEC-2026-12-25-glyphjet-view-arrow-nav.md"
+source_sha256: "2f3db7396e9fc6e77ef88ba30fb851e7242a1ecb295d7a9488438ef2ad075153"
+implementation_ref: "f2142486b5fefda2ffa24b01511f3b229cf0520b"
+working_tree: "clean"
+related_paths: ["src/keyboard-navigation.ts", "src/ui/view-bar.ts", "src/main.ts", "tests/pdf-viewbar.test.ts"]
+---
+
 # SPEC-2026-12-25-glyphjet-view-arrow-nav — ←/→ đổi view ở hàng tiêu đề
 
 Status: FROZEN (owner chốt 2 quyết định gu 2026-12-25, đã ủy quyền implement — Luna)
