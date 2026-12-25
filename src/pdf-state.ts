@@ -23,23 +23,18 @@ export function buildLastPdfProgress(
   path: string,
   page: number,
   scrollRatio: number,
-  zoom: number
+  zoom: number,
+  pageRatio = 0
 ): LastPdf {
   return {
     path,
     page: Math.max(1, Math.floor(Number.isFinite(page) ? page : 1)),
     scroll_ratio: clampPdfScrollRatio(scrollRatio),
+    page_ratio: clampPdfScrollRatio(pageRatio),
     zoom: clampPdfZoom(zoom),
   };
 }
 
 export function isPdfPath(path: string): boolean {
   return typeof path === "string" && path.trim().length > 0 && /\.pdf$/i.test(path);
-}
-
-export function resolvePdfLanding(
-  progress: LastPdf | null,
-  fileExists: boolean
-): "viewer" | "empty" {
-  return progress && fileExists ? "viewer" : "empty";
 }

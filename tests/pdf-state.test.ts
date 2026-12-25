@@ -5,7 +5,6 @@ import {
   clampPdfScrollRatio,
   clampPdfZoom,
   isPdfPath,
-  resolvePdfLanding,
 } from "../src/pdf-state";
 
 describe("PDF state math", () => {
@@ -28,6 +27,7 @@ describe("PDF state math", () => {
       path: "C:/docs/a.pdf",
       page: 1,
       scroll_ratio: 0.4,
+      page_ratio: 0,
       zoom: 3,
     });
   });
@@ -38,10 +38,4 @@ describe("PDF state math", () => {
     expect(isPdfPath("  ")).toBe(false);
   });
 
-  it("resolves missing or absent progress to the empty state", () => {
-    const progress = buildLastPdfProgress("C:/docs/a.pdf", 2, 0.25, 1.5);
-    expect(resolvePdfLanding(progress, true)).toBe("viewer");
-    expect(resolvePdfLanding(progress, false)).toBe("empty");
-    expect(resolvePdfLanding(null, false)).toBe("empty");
-  });
 });

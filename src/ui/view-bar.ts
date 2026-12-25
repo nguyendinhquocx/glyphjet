@@ -44,6 +44,20 @@ export function updateTimerTabLabel(label: string): void {
   if (btn && btn.textContent !== label) btn.textContent = label;
 }
 
+export function captureFocusedViewButton(): AppView | null {
+  const active = document.activeElement;
+  const view = active instanceof HTMLElement
+    ? active.closest<HTMLElement>("[data-nav-zone='viewbar'][data-view]")?.dataset.view
+    : undefined;
+  return VIEWS.some((candidate) => candidate.id === view) ? (view as AppView) : null;
+}
+
+export function restoreFocusedViewButton(root: HTMLElement, view: AppView | null): void {
+  if (!view) return;
+  root.querySelector<HTMLElement>(`[data-nav-zone='viewbar'][data-view='${view}']`)
+    ?.focus({ preventScroll: true });
+}
+
 export function focusSelectedViewButton(): void {
   const btn =
     document.querySelector<HTMLElement>("[data-nav-zone='viewbar'].i-view-btn-active") ??

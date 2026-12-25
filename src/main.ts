@@ -19,7 +19,12 @@ import { renderSearchResults } from "./ui/search-results";
 import { renderSearchBar } from "./ui/search-bar";
 import { renderEmpty, renderLoading } from "./ui/empty";
 import { installKeyboardNavigation } from "./keyboard-navigation";
-import { renderViewBar, updateTimerTabLabel } from "./ui/view-bar";
+import {
+  captureFocusedViewButton,
+  renderViewBar,
+  restoreFocusedViewButton,
+  updateTimerTabLabel,
+} from "./ui/view-bar";
 import {
   renderIconsChrome,
   renderIconGridPaged,
@@ -104,6 +109,7 @@ function getPdfViewer(): Promise<PdfViewController> {
         readFile: (path) => invoke<ArrayBuffer>("read_pdf_bytes", { path }),
         pickFile: () => invoke<{ path: string; name: string } | null>("pick_pdf_file"),
         resolveProgress: (path) => lookupPdfProgress(path),
+        flushProgress: flushPdfProgress,
         onProgress: schedulePdfProgressSave,
         onDocumentChange: () => {
           if (activeView === "pdf") renderChrome();
@@ -295,6 +301,7 @@ function ensureIconsLoading(): void {
 function renderChrome(restoreInputFocus = false): void {
   const chrome = document.getElementById("chrome");
   if (!chrome) return;
+  const focusedView = captureFocusedViewButton();
   chrome.replaceChildren();
 
   chrome.appendChild(
@@ -327,6 +334,7 @@ function renderChrome(restoreInputFocus = false): void {
   }
   // Timer: không render ô search.
 
+  restoreFocusedViewButton(chrome, focusedView);
   if (restoreInputFocus) focusSearchInput();
 }
 

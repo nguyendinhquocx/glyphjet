@@ -5,12 +5,97 @@ import type {
   RenderTask,
   TextLayer,
 } from "pdfjs-dist";
-import { buildLastPdfProgress, clampPdfPage, clampPdfScrollRatio, clampPdfZoom, isPdfPath } from "../pdf-state";
+import {
+  buildLastPdfProgress,
+  clampPdfPage,
+  clampPdfScrollRatio,
+  clampPdfZoom,
+  isPdfPath,
+} from "../pdf-state";
 import type { LastPdf } from "../types";
 
 const PAGE_GAP = 12;
 const RENDER_BUFFER_PAGES = 2;
 const DEFAULT_PAGE_SIZE = { width: 612, height: 792 };
+const PINCH_WINDOW_MS = 350;
+const PINCH_EXCURSION = 24;
+const PINCH_ZOOM_FACTOR = 0.0012;
+const PINCH_ZOOM_THRESHOLD = 0.1;
+const PINCH_ZOOM_MAX_STEP = 0.15;
+
+export function clampPdfPageRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return 0;
+  return Math.min(1, Math.max(0, ratio));
+}
+
+export function pageAnchorScrollTop(pageTop: number, pageHeight: number, pageRatio: number, viewportHeight: number): number {
+  return Math.max(0, pageTop + clampPdfPageRatio(pageRatio) * pageHeight - viewportHeight / 2);
+}
+
+export interface PdfPageGeometry {
+  top: number;
+  height: number;
+}
+
+/** Return the 1-based first/last page intersecting the scroll viewport. */
+export function visiblePdfPageRange(
+  pages: readonly PdfPageGeometry[],
+  scrollTop: number,
+  viewportHeight: number
+): { first: number; last: number } | null {
+  if (!Number.isFinite(scrollTop) || !Number.isFinite(viewportHeight) || viewportHeight <= 0) return null;
+  const viewportBottom = scrollTop + viewportHeight;
+  let first = 0;
+  let last = 0;
+  pages.forEach(({ top, height }, index) => {
+    if (!Number.isFinite(top) || !Number.isFinite(height) || height <= 0) return;
+    if (top < viewportBottom && top + height > scrollTop) {
+      const page = index + 1;
+      if (first === 0) first = page;
+      last = page;
+    }
+  });
+  return first === 0 ? null : { first, last };
+}
+
+export interface PinchWheelSample {
+  t: number;
+  dy: number;
+}
+
+export interface PinchGestureState {
+  samples: PinchWheelSample[];
+  latched: boolean;
+  pendingZoomDelta: number;
+}
+
+export function createPinchGestureState(): PinchGestureState {
+  return { samples: [], latched: false, pendingZoomDelta: 0 };
+}
+
+/** Sliding-window, two-direction pinch classifier with a non-quantized zoom accumulator. */
+export function advancePinchGesture(
+  current: PinchGestureState,
+  now: number,
+  deltaY: number
+): { state: PinchGestureState; zoomDelta: number | null } {
+  const samples = current.samples.filter((sample) => now - sample.t < PINCH_WINDOW_MS);
+  let latched = samples.length > 0 && current.latched;
+  samples.push({ t: now, dy: deltaY });
+  const hasPositiveExcursion = samples.some((sample) => sample.dy >= PINCH_EXCURSION);
+  const hasNegativeExcursion = samples.some((sample) => sample.dy <= -PINCH_EXCURSION);
+  if (samples.length >= 3 && hasPositiveExcursion && hasNegativeExcursion) latched = true;
+
+  let pendingZoomDelta = latched
+    ? (current.latched && samples.length > 1 ? current.pendingZoomDelta : 0) + deltaY * PINCH_ZOOM_FACTOR
+    : 0;
+  let zoomDelta: number | null = null;
+  if (latched && Math.abs(pendingZoomDelta) >= PINCH_ZOOM_THRESHOLD) {
+    zoomDelta = Math.max(-PINCH_ZOOM_MAX_STEP, Math.min(PINCH_ZOOM_MAX_STEP, pendingZoomDelta));
+    pendingZoomDelta = 0;
+  }
+  return { state: { samples, latched, pendingZoomDelta }, zoomDelta };
+}
 
 type PdfJsModule = typeof import("pdfjs-dist");
 
@@ -24,6 +109,10 @@ interface PdfViewOptions {
   pickFile: () => Promise<PdfFileChoice | null>;
   /** J27: tiến độ đã nhớ của path (quay lại file cũ restore đúng chỗ). */
   resolveProgress: (path: string) => LastPdf | null;
+  /** Flush debounce progress hiện tại trước khi lookup history path đích. */
+  flushProgress: () => void;
+  /** Optional module seam so render races can be tested without a WebView worker. */
+  loadPdfJs?: () => Promise<PdfJsModule>;
   onProgress: (progress: LastPdf | null) => void;
   onDocumentChange: () => void;
 }
@@ -37,6 +126,7 @@ interface PageSlot {
   pageNumber: number;
   element: HTMLDivElement;
   generation: number;
+  renderSeq: number;
   loadingScale: number | null;
   renderedScale: number | null;
   renderTask: RenderTask | null;
@@ -97,11 +187,15 @@ export class PdfViewController {
   private pageCount = 0;
   private currentPage = 1;
   private scrollRatio = 0;
+  private pageRatio = 0;
   private zoom = 1;
+  private displayedScale: number | null = null;
   private fitWidth = true;
   private isLoading = false;
   private loadStartedAt = 0;
   private loadToken = 0;
+  private openQueue: Promise<unknown> = Promise.resolve();
+  private renderSeqCounter = 0;
   private loadingTimer: number | null = null;
   private scrollFrame: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -109,8 +203,7 @@ export class PdfViewController {
   private emptyButton: HTMLButtonElement | null = null;
   private invalidDrop = false;
   private zoomApplyTimer: number | null = null;
-  private pinchWindow: { t: number; dy: number }[] = [];
-  private pinchLatched = false;
+  private pinchGesture = createPinchGestureState();
 
   constructor(private readonly options: PdfViewOptions) {}
 
@@ -158,8 +251,7 @@ export class PdfViewController {
     for (const slot of this.slots) this.clearSlot(slot);
     this.slots = [];
     this.stack = null;
-    this.toolbar = null;
-    this.emptyButton = null;
+    this.pinchGesture = createPinchGestureState();
     this.root?.classList.remove("i-pdf-content");
     this.root?.removeAttribute("tabindex");
     this.root?.removeAttribute("aria-label");
@@ -200,11 +292,13 @@ export class PdfViewController {
     if (!this.pdfDocument || !this.documentPath) return null;
     if (this.root) this.currentPage = this.pageAtViewportCenter();
     this.scrollRatio = this.currentScrollRatio();
+    this.pageRatio = this.currentPageRatio();
     return buildLastPdfProgress(
       this.documentPath,
       this.currentPage,
       this.scrollRatio,
-      this.currentScale()
+      this.currentScale(),
+      this.pageRatio
     );
   }
 
@@ -263,10 +357,11 @@ export class PdfViewController {
     const currentScale = this.currentScale();
     const nextScale = clampPdfZoom(Math.round((currentScale + delta) * 10) / 10);
     if (nextScale === currentScale) return;
+    const displayedScale = this.displayedScale ?? currentScale;
     this.fitWidth = false;
     this.zoom = nextScale;
-    // ui-flow §3a: feedback tức thì bằng CSS scale tạm, re-render thật debounce 150ms (review F3).
-    this.stack?.style.setProperty("--pdf-zoom-interim", String(nextScale / currentScale));
+    // ui-flow §3a: preview luôn tính từ canvas cũ, không cộng lệch qua từng keypress.
+    this.stack?.style.setProperty("--pdf-zoom-interim", String(nextScale / displayedScale));
     if (this.zoomApplyTimer !== null) window.clearTimeout(this.zoomApplyTimer);
     this.zoomApplyTimer = window.setTimeout(() => {
       this.zoomApplyTimer = null;
@@ -277,25 +372,47 @@ export class PdfViewController {
   resetFitWidth(): void {
     if (!this.pdfDocument || this.fitWidth) return;
     this.fitWidth = true;
+    this.displayedScale = null;
     this.applyLayoutPreservingProgress();
   }
 
   noteRejectedDrop(): void {
     if (this.pdfDocument) return;
     this.invalidDrop = true;
-    if (this.root && !this.isLoading) this.renderEmpty("none");
+    if (!this.root || this.isLoading) return;
+    const empty = this.root.querySelector<HTMLElement>(".i-pdf-empty");
+    if (empty?.querySelector(".i-empty")) {
+      let hint = empty.querySelector<HTMLElement>(".i-pdf-empty-hint");
+      if (!hint) {
+        hint = document.createElement("div");
+        hint.className = "i-pdf-empty-hint";
+        empty.appendChild(hint);
+      }
+      hint.textContent = "Chỉ nhận file PDF";
+      return;
+    }
+    this.renderEmpty("none");
   }
 
-  async openPath(path: string, restoreProgress: LastPdf | null = null): Promise<boolean> {
+  openPath(path: string, restoreProgress: LastPdf | null = null): Promise<boolean> {
     if (!isPdfPath(path)) {
       this.noteRejectedDrop();
-      return false;
+      return Promise.resolve(false);
     }
-    // J27: tiến độ của file cũ — dialog/drop mở lại file từng đọc vẫn restore đúng chỗ.
+    const run = this.openQueue.then(() => this.openPathInner(path, restoreProgress));
+    this.openQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private async openPathInner(path: string, restoreProgress: LastPdf | null): Promise<boolean> {
+    if (this.pdfDocument) this.options.flushProgress();
+    // J27: tiến độ của file cũ — flush trước lookup để mở lại file đang đọc không lấy snapshot cũ.
     const progress = restoreProgress ?? this.options.resolveProgress(path);
 
     const token = ++this.loadToken;
     this.invalidDrop = false;
+    this.pinchGesture = createPinchGestureState();
+    this.displayedScale = null;
     this.clearLoadingTimer();
     this.isLoading = true;
     this.loadStartedAt = Date.now();
@@ -303,6 +420,7 @@ export class PdfViewController {
     this.documentName = fileNameFromPath(path);
     this.currentPage = progress ? Math.max(1, progress.page) : 1;
     this.scrollRatio = progress ? clampPdfScrollRatio(progress.scroll_ratio) : 0;
+    this.pageRatio = progress ? clampPdfPageRatio(progress.page_ratio) : 0;
     this.zoom = progress ? clampPdfZoom(progress.zoom) : 1;
     this.fitWidth = progress === null;
     this.pageSizes.clear();
@@ -331,6 +449,12 @@ export class PdfViewController {
       const firstViewport = firstPage.getViewport({ scale: 1 });
       this.pageSizes.set(1, { width: firstViewport.width, height: firstViewport.height });
       this.currentPage = clampPdfPage(this.currentPage, this.pageCount);
+      if (this.currentPage !== 1) {
+        const anchorPage = await pdfDocument.getPage(this.currentPage);
+        if (token !== this.loadToken) return false;
+        const anchorViewport = anchorPage.getViewport({ scale: 1 });
+        this.pageSizes.set(this.currentPage, { width: anchorViewport.width, height: anchorViewport.height });
+      }
       this.isLoading = false;
       this.clearLoadingTimer();
       this.options.onDocumentChange();
@@ -370,17 +494,11 @@ export class PdfViewController {
     // cửa sổ trượt có cả excursion dương ≥ +24 và âm ≤ −24 → pinch → preventDefault + zoom;
     // scroll thường (cùng dấu) đi qua native như cũ.
     const now = performance.now();
-    this.pinchWindow = this.pinchWindow.filter((entry) => now - entry.t < 350);
-    if (this.pinchWindow.length === 0) this.pinchLatched = false;
-    this.pinchWindow.push({ t: now, dy: event.deltaY });
-    const hasPos = this.pinchWindow.some((entry) => entry.dy >= 24);
-    const hasNeg = this.pinchWindow.some((entry) => entry.dy <= -24);
-    if (hasPos && hasNeg) this.pinchLatched = true;
-    if (this.pinchLatched) {
+    const pinch = advancePinchGesture(this.pinchGesture, now, event.deltaY);
+    this.pinchGesture = pinch.state;
+    if (pinch.state.latched) {
       event.preventDefault();
-      if (Math.abs(event.deltaY) > 1) {
-        this.zoomStep(Math.max(-0.15, Math.min(0.15, event.deltaY * 0.0012)));
-      }
+      if (pinch.zoomDelta !== null) this.zoomStep(pinch.zoomDelta);
       return;
     }
   };
@@ -436,6 +554,7 @@ export class PdfViewController {
         pageNumber,
         element,
         generation: 0,
+        renderSeq: 0,
         loadingScale: null,
         renderedScale: null,
         renderTask: null,
@@ -446,6 +565,8 @@ export class PdfViewController {
       return slot;
     });
     root.appendChild(stack);
+    // With a document, the stack is the sole viewer tab stop; root is fallback for empty/loading.
+    root.removeAttribute("tabindex");
     root.addEventListener("scroll", this.onScroll, { passive: true });
     root.addEventListener("wheel", this.onWheel, { passive: false });
     if (typeof ResizeObserver !== "undefined") {
@@ -453,8 +574,9 @@ export class PdfViewController {
       this.resizeObserver.observe(root);
     }
     this.reflowStack();
-    this.restoreScrollRatio(this.scrollRatio);
+    this.restorePageAnchor(this.currentPage, this.pageRatio);
     this.updateViewportState();
+    if (document.activeElement === document.body) this.focusLanding();
   }
 
   private reflowStack(): void {
@@ -485,6 +607,11 @@ export class PdfViewController {
     const pageAtCenter = this.pageAtViewportCenter();
     if (pageAtCenter !== this.currentPage) this.currentPage = pageAtCenter;
     this.scrollRatio = this.currentScrollRatio();
+    this.pageRatio = this.currentPageRatio();
+    const currentSlot = this.slots[this.currentPage - 1];
+    if (currentSlot?.renderedScale !== null && currentSlot?.renderedScale !== undefined) {
+      this.displayedScale = currentSlot.renderedScale;
+    }
     this.updateToolbar();
     this.reportProgress();
     this.renderNearbyPages();
@@ -504,8 +631,16 @@ export class PdfViewController {
 
   private renderNearbyPages(): void {
     if (!this.pdfDocument) return;
-    const first = Math.max(1, this.currentPage - RENDER_BUFFER_PAGES);
-    const last = Math.min(this.pageCount, this.currentPage + RENDER_BUFFER_PAGES);
+    const geometry = this.slots.map((slot) => ({
+      top: slot.element.offsetTop,
+      height: slot.element.offsetHeight,
+    }));
+    const visible = this.root
+      ? visiblePdfPageRange(geometry, this.root.scrollTop, this.root.clientHeight)
+      : null;
+    const center = this.currentPage;
+    const first = Math.max(1, (visible?.first ?? center) - RENDER_BUFFER_PAGES);
+    const last = Math.min(this.pageCount, (visible?.last ?? center) + RENDER_BUFFER_PAGES);
     const availableWidth = this.contentWidth();
     for (const slot of this.slots) {
       if (slot.pageNumber < first || slot.pageNumber > last) {
@@ -526,9 +661,9 @@ export class PdfViewController {
     const stack = this.stack;
     if (!pdfDocument || !stack) return;
     const generation = slot.generation;
+    const renderSeq = ++this.renderSeqCounter;
+    slot.renderSeq = renderSeq;
 
-    const pendingSize = this.pageSizes.get(slot.pageNumber) ?? this.pageSizes.get(1) ?? DEFAULT_PAGE_SIZE;
-    slot.loadingScale = this.scaleForSize(pendingSize, this.contentWidth());
     try {
       slot.renderTask?.cancel();
     } catch {
@@ -537,22 +672,44 @@ export class PdfViewController {
     slot.textRenderer?.cancel();
     slot.renderTask = null;
     slot.textRenderer = null;
+    slot.element.querySelectorAll(".i-pdf-page-surface-pending").forEach((surface) => surface.remove());
+    const pendingSize = this.pageSizes.get(slot.pageNumber) ?? this.pageSizes.get(1) ?? DEFAULT_PAGE_SIZE;
+    slot.loadingScale = this.scaleForSize(pendingSize, this.contentWidth());
+
+    let page: PDFPageProxy | null = null;
+    let renderTask: RenderTask | null = null;
+    let textRenderer: TextLayer | null = null;
+    let surface: HTMLDivElement | null = null;
+    const isCurrent = (): boolean => this.isCurrentSlot(slot, generation, renderSeq, pdfDocument);
+    const cleanupLocal = (): void => {
+      try {
+        renderTask?.cancel();
+      } catch {
+        // A finished/stale render has nothing left to cancel.
+      }
+      textRenderer?.cancel();
+      page?.cleanup();
+    };
 
     try {
-      const page = await pdfDocument.getPage(slot.pageNumber);
-      if (!this.isCurrentSlot(slot, generation, pdfDocument)) return;
+      page = await pdfDocument.getPage(slot.pageNumber);
+      if (!isCurrent()) {
+        cleanupLocal();
+        return;
+      }
       const originalViewport = page.getViewport({ scale: 1 });
       const originalSize = { width: originalViewport.width, height: originalViewport.height };
-      const previousRatio = this.currentScrollRatio();
+      const anchorPage = this.pageAtViewportCenter();
+      const anchorRatio = this.pageRatioForPage(anchorPage);
       this.pageSizes.set(slot.pageNumber, originalSize);
       slot.loadingScale = this.scaleForSize(originalSize, this.contentWidth());
       this.reflowStack();
-      this.restoreScrollRatio(previousRatio);
+      this.restorePageAnchor(anchorPage, anchorRatio);
 
       const viewport = page.getViewport({ scale: this.scaleForSize(originalSize, this.contentWidth()) });
       const margin = Math.max(0, (this.stackWidth() - viewport.width) / 2);
-      const surface = window.document.createElement("div");
-      surface.className = "i-pdf-page-surface";
+      surface = window.document.createElement("div");
+      surface.className = "i-pdf-page-surface i-pdf-page-surface-pending";
       surface.style.width = `${viewport.width}px`;
       surface.style.height = `${viewport.height}px`;
       // TextLayer đo getBoundingClientRect khi render — surface phải ATTACHED, nhưng giữ
@@ -573,18 +730,20 @@ export class PdfViewController {
       textLayerElement.style.setProperty("--total-scale-factor", String(viewport.scale));
       surface.append(canvas, textLayerElement);
       slot.element.append(surface);
-      slot.page = page;
 
       const outputScale = window.devicePixelRatio || 1;
-      const renderTask = page.render({
+      renderTask = page.render({
         canvas,
         viewport,
         transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
       });
       slot.renderTask = renderTask;
-      const pdfjs = await loadPdfJs();
-      if (!this.isCurrentSlot(slot, generation, pdfDocument)) return;
-      const textRenderer = new pdfjs.TextLayer({
+      const pdfjs = await (this.options.loadPdfJs ? this.options.loadPdfJs() : loadPdfJs());
+      if (!isCurrent()) {
+        cleanupLocal();
+        return;
+      }
+      textRenderer = new pdfjs.TextLayer({
         textContentSource: page.streamTextContent(),
         container: textLayerElement,
         viewport,
@@ -594,45 +753,62 @@ export class PdfViewController {
         renderTask.promise,
         textRenderer.render(),
       ]);
-      if (!this.isCurrentSlot(slot, generation, pdfDocument)) return;
+      if (!isCurrent()) {
+        cleanupLocal();
+        return;
+      }
       if (canvasResult.status === "rejected") throw canvasResult.reason;
       if (textResult.status === "rejected") {
         textLayerElement.replaceChildren();
         console.warn("[glyphjet] PDF text layer unavailable", textResult.reason);
       }
       // Swap khi render xong — canvas cũ giữ nguyên tới đây, không nháy (UAT owner 2026-12-25).
+      surface.classList.remove("i-pdf-page-surface-pending");
       surface.style.position = "";
       surface.style.top = "";
       surface.style.left = "";
       surface.style.marginLeft = `${margin}px`;
       slot.element.replaceChildren(surface);
+      slot.page = page;
       slot.renderTask = null;
+      slot.textRenderer = null;
       slot.loadingScale = null;
       slot.renderedScale = viewport.scale;
+      if (slot.pageNumber === this.currentPage) this.displayedScale = viewport.scale;
     } catch (error) {
-      if (this.isCurrentSlot(slot, generation, pdfDocument)) {
-        slot.renderTask = null;
-        slot.textRenderer = null;
-        slot.loadingScale = null;
-        if (isCancelled(error)) return;
-        if (slot.renderedScale === null) {
-          // Slot chưa có canvas cũ — decode lỗi phải báo user, không trắng câm (J25).
-          slot.element.replaceChildren();
-          const hint = window.document.createElement("p");
-          hint.className = "i-pdf-page-error";
-          hint.textContent = "Trang không hiển thị được.";
-          slot.element.append(hint);
-        } else {
-          // Có canvas cũ — giữ hiển thị; chỉ dọn surface absolute đang render dở (nếu đã append).
-          if (slot.element.childElementCount > 1) slot.element.lastElementChild?.remove();
-          console.warn("[glyphjet] PDF page re-render failed — giữ canvas cũ", error);
-        }
+      if (!isCurrent()) {
+        cleanupLocal();
+        return;
+      }
+      if (slot.renderTask === renderTask) slot.renderTask = null;
+      if (slot.textRenderer === textRenderer) slot.textRenderer = null;
+      slot.loadingScale = null;
+      if (slot.page !== page) page?.cleanup();
+      if (surface?.isConnected && surface.parentElement === slot.element) surface.remove();
+      if (isCancelled(error)) return;
+      if (slot.renderedScale === null) {
+        // Slot chưa có canvas cũ — decode lỗi phải báo user, không trắng câm (J25).
+        slot.element.replaceChildren();
+        const hint = window.document.createElement("p");
+        hint.className = "i-pdf-page-error";
+        hint.textContent = "Trang không hiển thị được.";
+        slot.element.append(hint);
+      } else {
+        console.warn("[glyphjet] PDF page re-render failed — giữ canvas cũ", error);
       }
     }
   }
 
-  private isCurrentSlot(slot: PageSlot, generation: number, pdfDocument: PDFDocumentProxy): boolean {
-    return this.pdfDocument === pdfDocument && slot.generation === generation && slot.element.isConnected;
+  private isCurrentSlot(
+    slot: PageSlot,
+    generation: number,
+    renderSeq: number,
+    pdfDocument: PDFDocumentProxy
+  ): boolean {
+    return this.pdfDocument === pdfDocument &&
+      slot.generation === generation &&
+      slot.renderSeq === renderSeq &&
+      slot.element.isConnected;
   }
 
   private clearSlot(slot: PageSlot): void {
@@ -673,23 +849,54 @@ export class PdfViewController {
 
   private applyLayoutPreservingProgress(): void {
     this.stack?.style.removeProperty("--pdf-zoom-interim");
-    const ratio = this.currentScrollRatio();
+    const anchorPage = this.pageAtViewportCenter();
+    const anchorRatio = this.pageRatioForPage(anchorPage);
+    this.currentPage = anchorPage;
     // Không clearSlot — canvas cũ giữ nguyên tới khi render mới swap (không nháy, UAT owner 2026-12-25).
     this.reflowStack();
-    this.restoreScrollRatio(ratio);
+    this.restorePageAnchor(anchorPage, anchorRatio);
     this.updateViewportState();
   }
 
-  private restoreScrollRatio(ratio: number): void {
+  private restorePageAnchor(pageNumber: number, ratio: number): void {
+    // Interim CSS zoom changes visual rects, not scroll-space geometry; the debounced layout pass re-anchors after clearing it.
+    if (this.stack?.style.getPropertyValue("--pdf-zoom-interim")) return;
     if (!this.root) return;
-    const maxScroll = Math.max(0, this.root.scrollHeight - this.root.clientHeight);
-    this.root.scrollTop = clampPdfScrollRatio(ratio) * maxScroll;
+    const slot = this.slots[pageNumber - 1];
+    if (!slot) return;
+    const rootRect = this.root.getBoundingClientRect();
+    const slotRect = slot.element.getBoundingClientRect();
+    const slotHeight = slotRect.height || slot.element.offsetHeight;
+    if (slotHeight <= 0) return;
+    const pageTop = slotRect.top - rootRect.top + this.root.scrollTop;
+    this.root.scrollTop = pageAnchorScrollTop(
+      pageTop,
+      slotHeight,
+      ratio,
+      this.root.clientHeight
+    );
   }
 
   private currentScrollRatio(): number {
     if (!this.root) return this.scrollRatio;
     const maxScroll = this.root.scrollHeight - this.root.clientHeight;
     return maxScroll > 0 ? clampPdfScrollRatio(this.root.scrollTop / maxScroll) : 0;
+  }
+
+  private currentPageRatio(): number {
+    return this.pageRatioForPage(this.currentPage);
+  }
+
+  private pageRatioForPage(pageNumber: number): number {
+    if (!this.root) return this.pageRatio;
+    const slot = this.slots[pageNumber - 1];
+    if (!slot) return this.pageRatio;
+    const rootRect = this.root.getBoundingClientRect();
+    const slotRect = slot.element.getBoundingClientRect();
+    const slotHeight = slotRect.height || slot.element.offsetHeight;
+    if (slotHeight <= 0) return this.pageRatio;
+    const viewportCenter = rootRect.top + this.root.clientHeight / 2;
+    return clampPdfPageRatio((viewportCenter - slotRect.top) / slotHeight);
   }
 
   private currentScale(): number {
@@ -726,7 +933,8 @@ export class PdfViewController {
         this.documentPath,
         this.currentPage,
         this.currentScrollRatio(),
-        this.currentScale()
+        this.currentScale(),
+        this.currentPageRatio()
       )
     );
   }
@@ -738,6 +946,7 @@ export class PdfViewController {
     this.emptyButton = null;
     this.stack = null;
     this.toolbar = null;
+    this.root.tabIndex = 0;
     const empty = document.createElement("div");
     empty.className = "i-pdf-empty";
 
@@ -790,6 +999,7 @@ export class PdfViewController {
       this.root.removeEventListener("scroll", this.onScroll);
       this.root.removeEventListener("wheel", this.onWheel);
       this.root.replaceChildren();
+      this.root.tabIndex = 0;
       this.root.classList.add("i-pdf-content");
     }
     this.slots = [];
@@ -800,6 +1010,7 @@ export class PdfViewController {
   private renderLoadingIfDue(): void {
     if (!this.root || !this.isLoading || Date.now() - this.loadStartedAt < 2000) return;
     this.root.replaceChildren();
+    this.root.tabIndex = 0;
     this.emptyButton = null;
     const loading = document.createElement("div");
     loading.className = "i-empty i-loading i-pdf-loading";

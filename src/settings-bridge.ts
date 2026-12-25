@@ -1,7 +1,6 @@
 // settings-bridge.ts — wrap invoke('get_settings')/save_settings.
 
 import { invoke } from "@tauri-apps/api/core";
-import { clampPdfZoom } from "./pdf-state";
 import type { LastPdf, PickerView, Settings } from "./types";
 
 let cached: Settings | null = null;
@@ -40,15 +39,15 @@ export function normalizeSettings(raw: Partial<Settings> | null | undefined): Se
   return base;
 }
 
-/** J27: tiến độ theo từng file — LRU giữ 12 file gần nhất (insertion order = thứ tự dùng). */
+/** J27: persisted timestamps preserve LRU recency across BTreeMap serialization/restart. */
 function normalizePdfProgressMap(value: unknown): Record<string, LastPdf> {
   if (!value || typeof value !== "object") return {};
-  const entries: LastPdf[] = [];
-  for (const raw of Object.values(value as Record<string, unknown>)) {
-    const entry = normalizeLastPdf(raw);
-    if (entry) entries.push(entry);
-  }
-  return Object.fromEntries(entries.slice(-12).map((entry) => [entry.path, entry]));
+  const entries = Object.values(value as Record<string, unknown>)
+    .map(normalizeLastPdf)
+    .filter(Boolean) as LastPdf[];
+  // Stable sort preserves source order for timestamp ties; keep the newest 12.
+  entries.sort((a, b) => b.at! - a.at!);
+  return Object.fromEntries(entries.slice(0, 12).map((entry) => [entry.path, entry]));
 }
 
 /** Tiến độ đã nhớ của một path: map trước, last_pdf nếu trùng path sau. */
@@ -62,10 +61,11 @@ export function lookupPdfProgress(path: string): LastPdf | null {
 /** Ghi tiến độ file đang đọc vào last_pdf + map lịch sử (LRU reorder qua normalize). */
 export function recordPdfProgress(snapshot: LastPdf): void {
   const current = cached ?? DEFAULT_SETTINGS;
+  const recorded: LastPdf = { ...snapshot, at: Date.now() };
   const history = { ...current.pdf_progress };
-  delete history[snapshot.path];
-  history[snapshot.path] = snapshot;
-  void updateSettings({ last_pdf: snapshot, pdf_progress: history }).catch((error: unknown) => {
+  delete history[recorded.path];
+  history[recorded.path] = recorded;
+  void updateSettings({ last_pdf: recorded, pdf_progress: history }).catch((error: unknown) => {
     console.warn("[glyphjet] cannot save PDF progress", error);
   });
 }
@@ -75,24 +75,26 @@ function normalizeLastPdf(value: unknown): LastPdf | null {
   const candidate = value as Partial<LastPdf>;
   if (
     typeof candidate.path !== "string" ||
-    candidate.path.trim() === "" ||
+    !candidate.path.trim() ||
     !Number.isInteger(candidate.page) ||
-    (candidate.page ?? 0) < 1 ||
-    typeof candidate.scroll_ratio !== "number" ||
+    candidate.page! < 1 ||
     !Number.isFinite(candidate.scroll_ratio) ||
-    candidate.scroll_ratio < 0 ||
-    candidate.scroll_ratio > 1 ||
-    typeof candidate.zoom !== "number" ||
+    candidate.scroll_ratio! < 0 ||
+    candidate.scroll_ratio! > 1 ||
     !Number.isFinite(candidate.zoom) ||
-    candidate.zoom <= 0
+    candidate.zoom! <= 0
   ) {
     return null;
   }
   return {
     path: candidate.path,
     page: candidate.page as number,
-    scroll_ratio: candidate.scroll_ratio,
-    zoom: clampPdfZoom(candidate.zoom),
+    scroll_ratio: candidate.scroll_ratio!,
+    page_ratio: Number.isFinite(candidate.page_ratio)
+      ? Math.min(1, Math.max(0, candidate.page_ratio!))
+      : 0,
+    zoom: Math.min(3, Math.max(0.5, candidate.zoom!)),
+    at: Number.isSafeInteger(candidate.at) ? Math.max(0, candidate.at!) : 0,
   };
 }
 

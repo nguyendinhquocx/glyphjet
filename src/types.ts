@@ -25,7 +25,9 @@ export interface LastPdf {
   path: string;
   page: number;
   scroll_ratio: number;
+  page_ratio: number;
   zoom: number;
+  at?: number;
 }
 
 export interface Settings {

@@ -24,7 +24,29 @@ pub struct LastPdf {
     pub path: String,
     pub page: u32,
     pub scroll_ratio: f32,
+    #[serde(default)]
+    pub page_ratio: f32,
     pub zoom: f32,
+    #[serde(default)]
+    pub at: u64,
+}
+
+fn normalize_last_pdf(mut pdf: LastPdf) -> Option<LastPdf> {
+    if pdf.path.trim().is_empty()
+        || pdf.page == 0
+        || !pdf.scroll_ratio.is_finite()
+        || !(0.0..=1.0).contains(&pdf.scroll_ratio)
+        || !pdf.zoom.is_finite()
+        || pdf.zoom <= 0.0
+    {
+        return None;
+    }
+    pdf.page_ratio = if pdf.page_ratio.is_finite() {
+        pdf.page_ratio.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    Some(pdf)
 }
 
 fn deserialize_last_pdf_tolerant<'de, D>(deserializer: D) -> Result<Option<LastPdf>, D::Error>
@@ -32,17 +54,8 @@ where
     D: Deserializer<'de>,
 {
     match Option::<LastPdf>::deserialize(deserializer) {
-        Ok(Some(pdf))
-            if !pdf.path.trim().is_empty()
-                && pdf.page > 0
-                && pdf.scroll_ratio.is_finite()
-                && (0.0..=1.0).contains(&pdf.scroll_ratio)
-                && pdf.zoom.is_finite()
-                && pdf.zoom > 0.0 =>
-        {
-            Ok(Some(pdf))
-        }
-        Ok(None) | Ok(Some(_)) | Err(_) => Ok(None),
+        Ok(Some(pdf)) => Ok(normalize_last_pdf(pdf)),
+        Ok(None) | Err(_) => Ok(None),
     }
 }
 
@@ -59,13 +72,7 @@ where
         .into_iter()
         .filter_map(|(key, value)| {
             let pdf = serde_json::from_value::<LastPdf>(value).ok()?;
-            let valid = !pdf.path.trim().is_empty()
-                && pdf.page > 0
-                && pdf.scroll_ratio.is_finite()
-                && (0.0..=1.0).contains(&pdf.scroll_ratio)
-                && pdf.zoom.is_finite()
-                && pdf.zoom > 0.0;
-            valid.then_some((key, pdf))
+            normalize_last_pdf(pdf).map(|pdf| (key, pdf))
         })
         .collect())
 }
@@ -166,6 +173,7 @@ mod tests {
         assert!(settings.pin_on_open);
         assert_eq!(settings.last_picker_view, "glyphs");
         assert!(settings.last_pdf.is_none());
+        assert!(settings.pdf_progress.is_empty());
     }
 
     #[test]
@@ -182,7 +190,9 @@ mod tests {
                 "path": "C:/docs/sample.pdf",
                 "page": 12,
                 "scroll_ratio": 0.5,
-                "zoom": 1.5
+                "page_ratio": 0.7,
+                "zoom": 1.5,
+                "at": 1730000000000_u64
             }
         });
         let settings: Settings = serde_json::from_value(raw).expect("valid PDF state loads");
@@ -192,7 +202,46 @@ mod tests {
         assert_eq!(pdf.path, "C:/docs/sample.pdf");
         assert_eq!(pdf.page, 12);
         assert_eq!(pdf.scroll_ratio, 0.5);
+        assert_eq!(pdf.page_ratio, 0.7);
         assert_eq!(pdf.zoom, 1.5);
+        assert_eq!(pdf.at, 1730000000000);
+    }
+
+    #[test]
+    fn legacy_pdf_fields_default_and_page_ratio_clamps() {
+        let base = serde_json::json!({
+            "hotkey": "Ctrl+J",
+            "launch_on_startup": false,
+            "popup_position": "center",
+            "last_type": "symbol",
+            "last_category": "math",
+            "last_pdf": {
+                "path": "C:/docs/legacy.pdf",
+                "page": 3,
+                "scroll_ratio": 0.4,
+                "zoom": 1.2
+            }
+        });
+        let legacy: Settings = serde_json::from_value(base).expect("legacy PDF fields default");
+        let legacy_pdf = legacy.last_pdf.expect("legacy progress remains valid");
+        assert_eq!(legacy_pdf.page_ratio, 0.0);
+        assert_eq!(legacy_pdf.at, 0);
+
+        let clamped: Settings = serde_json::from_value(serde_json::json!({
+            "hotkey": "Ctrl+J",
+            "launch_on_startup": false,
+            "popup_position": "center",
+            "last_type": "symbol",
+            "last_category": "math",
+            "last_pdf": {
+                "path": "C:/docs/legacy.pdf",
+                "page": 3,
+                "scroll_ratio": 0.4,
+                "page_ratio": 1.5,
+                "zoom": 1.2
+            }
+        })).expect("out-of-range page ratio is tolerated");
+        assert_eq!(clamped.last_pdf.expect("progress survives").page_ratio, 1.0);
     }
 
     #[test]

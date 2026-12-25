@@ -74,7 +74,9 @@ describe("normalizeSettings (migration)", () => {
       path: "C:/x.pdf",
       page: 4,
       scroll_ratio: 0.25,
+      page_ratio: 0,
       zoom: 3,
+      at: 0,
     });
   });
 
@@ -89,7 +91,7 @@ describe("normalizeSettings (migration)", () => {
     const saved = {
       ...OLD_SETTINGS,
       pdf_progress: {
-        "C:/a.pdf": { path: "C:/a.pdf", page: 7, scroll_ratio: 0.5, zoom: 1.2 },
+        "C:/a.pdf": { path: "C:/a.pdf", page: 7, scroll_ratio: 0.5, zoom: 1.2, page_ratio: 0.7, at: 4 },
         "C:/bad.pdf": { path: "", page: 3, scroll_ratio: 0.5, zoom: 1 },
         "C:/bad2.pdf": { path: "C:/bad2.pdf", page: -1, scroll_ratio: 0.5, zoom: 1 },
         "C:/junk.pdf": "not-an-object",
@@ -97,18 +99,39 @@ describe("normalizeSettings (migration)", () => {
     } as unknown as Settings;
     const normalized = normalizeSettings(saved).pdf_progress;
     expect(Object.keys(normalized)).toEqual(["C:/a.pdf"]);
-    expect(normalized["C:/a.pdf"]).toEqual({ path: "C:/a.pdf", page: 7, scroll_ratio: 0.5, zoom: 1.2 });
+    expect(normalized["C:/a.pdf"]).toEqual({
+      path: "C:/a.pdf",
+      page: 7,
+      scroll_ratio: 0.5,
+      page_ratio: 0.7,
+      zoom: 1.2,
+      at: 4,
+    });
   });
 
-  it("pdf_progress: LRU giữ tối đa 12 entry gần nhất (J27)", () => {
+  it("pdf_progress: at-sort preserves newest 12 recency even after key order changes", () => {
     const map: Record<string, LastPdf> = {};
-    for (let i = 1; i <= 14; i++) {
-      map[`C:/b${String(i).padStart(2, "0")}.pdf`] = { path: `C:/b${String(i).padStart(2, "0")}.pdf`, page: i, scroll_ratio: 0.5, zoom: 1 };
+    for (const i of [14, 2, 9, 1, 12, 3, 13, 4, 11, 5, 10, 6, 8, 7]) {
+      const path = `C:/b${String(i).padStart(2, "0")}.pdf`;
+      map[path] = { path, page: i, scroll_ratio: 0.5, page_ratio: 0.25, zoom: 1, at: i };
     }
     const normalized = normalizeSettings({ ...OLD_SETTINGS, pdf_progress: map } as unknown as Settings).pdf_progress;
     const keys = Object.keys(normalized);
-    expect(keys.length).toBe(12);
-    expect(keys[0]).toBe("C:/b03.pdf");
-    expect(keys[11]).toBe("C:/b14.pdf");
+    expect(keys).toHaveLength(12);
+    expect(keys).toEqual(Array.from({ length: 12 }, (_, index) => `C:/b${String(14 - index).padStart(2, "0")}.pdf`));
+  });
+
+  it("normalizes absent and out-of-range page_ratio without rejecting progress", () => {
+    const saved = {
+      ...OLD_SETTINGS,
+      last_pdf: { path: "C:/x.pdf", page: 4, scroll_ratio: 0.25, zoom: 1.5, page_ratio: 4, at: 4.5 },
+      pdf_progress: {
+        "C:/legacy.pdf": { path: "C:/legacy.pdf", page: 2, scroll_ratio: 0.5, zoom: 1.2 },
+      },
+    } as unknown as Settings;
+    const normalized = normalizeSettings(saved);
+    expect(normalized.last_pdf?.page_ratio).toBe(1);
+    expect(normalized.last_pdf?.at).toBe(0);
+    expect(normalized.pdf_progress["C:/legacy.pdf"]?.page_ratio).toBe(0);
   });
 });

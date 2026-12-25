@@ -2,7 +2,7 @@
 // song song có thể hoàn tất lệch thứ tự ở Rust khiến bản ghi cũ thắng.
 // Bridge phải tuần tự hoá invoke và cộng dồn patch lên cache mới nhất.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -54,6 +54,10 @@ beforeEach(() => {
   vi.resetModules();
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("settings bridge save serialization", () => {
   it("patch liên tiếp không ghi đè nhau và invoke chạy tuần tự theo thứ tự gọi", async () => {
     const bridge = await import("../src/settings-bridge");
@@ -91,6 +95,27 @@ describe("settings bridge save serialization", () => {
     // Field lạ từ bản settings gốc sống sót qua mọi lần ghi phía TS.
     expect((final as unknown as Record<string, unknown>).future_field).toBe("keep-me");
     expect(hoisted.saves.every((s) => s.settings.future_field === "keep-me")).toBe(true);
+  });
+
+  it("recordPdfProgress stamps an epoch timestamp before persisting the LRU entry", async () => {
+    const bridge = await import("../src/settings-bridge");
+    await bridge.getSettings();
+    vi.spyOn(Date, "now").mockReturnValue(1730000000123);
+    bridge.recordPdfProgress({
+      path: "C:/docs/read.pdf",
+      page: 9,
+      scroll_ratio: 0.5,
+      page_ratio: 0.6,
+      zoom: 1.4,
+    });
+    await tick();
+    expect(hoisted.saves[0]?.settings.last_pdf).toMatchObject({
+      path: "C:/docs/read.pdf",
+      at: 1730000000123,
+      page_ratio: 0.6,
+    });
+    expect((hoisted.saves[0]?.settings.pdf_progress as Record<string, { at: number }>)
+      ["C:/docs/read.pdf"]?.at).toBe(1730000000123);
   });
 
   it("lệnh save lỗi không làm kẹt hàng đợi của lệnh sau", async () => {

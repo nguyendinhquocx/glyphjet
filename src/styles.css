@@ -746,7 +746,13 @@ input { font: inherit; }
   white-space: nowrap;
 }
 
-.i-pdf-loading { min-height: 100%; }
+.i-pdf-loading {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
 
 .i-pdf-drop {
   position: absolute;

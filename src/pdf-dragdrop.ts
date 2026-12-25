@@ -27,6 +27,12 @@ function setOverlay(visible: boolean): void {
 
 export async function installPdfDragDrop(handlers: PdfDragDropHandlers): Promise<void> {
   await getCurrentWebview().onDragDropEvent((event) => {
+    if (handlers.isModalOpen()) {
+      // Clear an overlay already armed before the modal opened; do not expose it over modal UI.
+      fileDragActive = false;
+      setOverlay(false);
+      return;
+    }
     const payload = event.payload;
     if (payload.type === "enter") {
       fileDragActive = payload.paths.length > 0;
@@ -45,7 +51,6 @@ export async function installPdfDragDrop(handlers: PdfDragDropHandlers): Promise
 
     fileDragActive = false;
     setOverlay(false);
-    if (handlers.isModalOpen()) return;
     const path = payload.paths.find(isPdfPath);
     if (!path) {
       handlers.onRejectedDrop();
