@@ -112,6 +112,11 @@ export function scanMarkdownImageRefs(text: string): string[] {
   return refs;
 }
 
+const COPY_ICON_SVG =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+const CHECK_ICON_SVG =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
 function escapeHtml(text: string): string {
   return text
     .replaceAll("&", "&amp;")
@@ -186,8 +191,12 @@ export function createPreviewRenderer(md: any): (src: string) => PreviewRender {
   md.renderer.rules.fence = (tokens: any[], idx: number, _options: any, env: any) => {
     const fenceIndex = env.fences.push(tokens[idx].content) - 1;
     const language = String(tokens[idx].info ?? "").trim().split(/\s+/)[0].toLowerCase();
-    const mermaid = language === "mermaid" || language === "mmd" ? ` data-code-mermaid="${fenceIndex}"` : "";
-    return `<div class="i-code-fencewrap"${mermaid}><button type="button" class="i-code-copy" data-code-copy="${fenceIndex}">Copy</button><pre><code>${escapeHtml(tokens[idx].content)}</code></pre></div>`;
+    const isMermaid = language === "mermaid" || language === "mmd";
+    const mermaid = isMermaid ? ` data-code-mermaid="${fenceIndex}"` : "";
+    // Icon-only copy button (check on success). For Mermaid it stays until
+    // the diagram loads successfully, then hides with the source <pre>.
+    const copyBtn = `<button type="button" class="i-code-copy" data-code-copy="${fenceIndex}" aria-label="Sao chép khối code" title="Sao chép">${COPY_ICON_SVG}</button>`;
+    return `<div class="i-code-fencewrap"${mermaid}>${copyBtn}<pre><code>${escapeHtml(tokens[idx].content)}</code></pre></div>`;
   };
 
   return (src: string): PreviewRender => {
@@ -456,6 +465,7 @@ export class CodeViewController {
     this.editor.addEventListener("click", () => this.captureCaret());
     this.editor.addEventListener("select", () => this.captureCaret());
     this.editor.addEventListener("paste", (event) => this.onEditorPaste(event));
+    this.editor.addEventListener("keydown", (event) => this.onEditorKeydown(event));
 
     this.saveStatus.className = "i-code-saved";
     this.saveStatus.hidden = true;
@@ -893,11 +903,13 @@ export class CodeViewController {
           image.alt = "Sơ đồ Mermaid";
           image.onload = () => {
             if (!isCurrent(generation) || !block.isConnected) return;
-            // Mermaid SVG often has width="100%"; keep its intrinsic width
-            // instead of stretching small diagrams across the whole reader.
-            if (image.naturalWidth > 0) image.style.width = `${image.naturalWidth}px`;
+            // Full-width display is CSS (.i-code-mermaid-image width:100%).
+            // A rendered diagram needs no copy button; it is hidden only on
+            // successful load so failed/overflow blocks keep source + copy.
             const pre = block.querySelector("pre");
             if (pre) pre.hidden = true;
+            const copyBtn = block.querySelector<HTMLButtonElement>("[data-code-copy]");
+            if (copyBtn) copyBtn.hidden = true;
           };
           image.onerror = () => {
             image.remove();
@@ -1056,6 +1068,26 @@ export class CodeViewController {
       return;
     }
     if (!element.isConnected) return;
+    // Icon copy buttons (code fences) swap to a check tick; text elements
+    // (external links) keep the short textual confirmation.
+    if (element.classList.contains("i-code-copy")) {
+      const btn = element as HTMLButtonElement & { _copyTimer?: number };
+      const originalHtml = element.dataset.copyIcon ?? element.innerHTML;
+      const originalLabel = element.dataset.copyAria ?? element.getAttribute("aria-label") ?? "";
+      element.dataset.copyIcon = originalHtml;
+      element.dataset.copyAria = originalLabel;
+      element.innerHTML = CHECK_ICON_SVG;
+      element.setAttribute("aria-label", "Đã sao chép");
+      if (btn._copyTimer !== undefined) window.clearTimeout(btn._copyTimer);
+      btn._copyTimer = window.setTimeout(() => {
+        if (element.isConnected) {
+          element.innerHTML = element.dataset.copyIcon ?? originalHtml;
+          element.setAttribute("aria-label", element.dataset.copyAria ?? originalLabel);
+        }
+        btn._copyTimer = undefined;
+      }, 1500);
+      return;
+    }
     const original = element.dataset.copyLabel ?? element.textContent ?? "";
     element.dataset.copyLabel = original;
     element.textContent = "Đã copy";
@@ -1266,6 +1298,87 @@ export class CodeViewController {
     if (!data) return null;
     const item = Array.from(data.items).find((entry) => entry.kind === "file" && entry.type.startsWith("image/"));
     return item?.getAsFile() ?? null;
+  }
+
+  // Draft typing aids ported from Side Browser Note (wrap selection on
+  // pair-char / Ctrl+B/I/U) plus Markdown list continuation on Enter.
+  // Inserts go through execCommand('insertText') so Ctrl+Z can revert them;
+  // setRangeText is only the fallback when execCommand is unavailable.
+  private insertEditorText(text: string, selStart: number, selEnd: number): void {
+    const ed = this.editor;
+    let ok = false;
+    try {
+      ed.focus({ preventScroll: true });
+      ed.setSelectionRange(selStart, selEnd);
+      ok = document.execCommand("insertText", false, text);
+    } catch {
+      ok = false;
+    }
+    if (!ok) ed.setRangeText(text, selStart, selEnd, "end");
+    this.syncDraftFromEditor();
+  }
+
+  private onEditorKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229 || !this.scratchActive) return;
+    const ed = this.editor;
+    const start = ed.selectionStart ?? 0;
+    const end = ed.selectionEnd ?? start;
+    const PAIRS: Record<string, string> = { '"': '"', "'": "'", "`": "`", "*": "*", "_": "_", "(": ")", "[": "]", "{": "}" };
+    let open: string | null = null;
+    let close = "";
+    if (event.ctrlKey && !event.altKey && !event.metaKey) {
+      const k = event.key.toLowerCase();
+      if (k === "b") { open = "**"; close = "**"; }
+      else if (k === "i") { open = "*"; close = "*"; }
+      else if (k === "u") { open = "~~"; close = "~~"; }
+    } else if (!event.ctrlKey && !event.altKey && !event.metaKey && event.key.length === 1 && PAIRS[event.key]) {
+      open = event.key;
+      close = PAIRS[event.key];
+    }
+    if (open && end > start) {
+      const selected = ed.value.slice(start, end);
+      // Already wrapped with this exact pair (e.g. Ctrl+B on bold text):
+      // don't double-wrap — let the key fall through to native behavior.
+      if (selected.length >= open.length + close.length && selected.startsWith(open) && selected.endsWith(close)) return;
+      event.preventDefault();
+      this.insertEditorText(open + selected + close, start, end);
+      return;
+    }
+    if (event.key === "Enter" && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && start === end) {
+      this.continueMarkdownList(event, start);
+    }
+  }
+
+  private continueMarkdownList(event: KeyboardEvent, caret: number): void {
+    const ed = this.editor;
+    const before = ed.value.slice(0, caret);
+    // No continuation inside fenced code blocks (odd fence count above).
+    // CommonMark fences indent at most 3 spaces; [ \t] avoids \s crossing \n.
+    const fenceCount = (before.match(/^[ \t]{0,3}(?:```|~~~)/gm) ?? []).length;
+    if (fenceCount % 2 === 1) return;
+    const lineStart = before.lastIndexOf("\n") + 1;
+    const line = before.slice(lineStart);
+    // Quoted list item (`> - [ ] task`) keeps its quote prefix + marker;
+    // plain items and quote-only lines share the same group layout.
+    const quoted = /^(\s*(?:>\s*)+)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line);
+    const m = quoted ?? /^(\s*)([-*+]|\d{1,9}[.)]|>)\s+(.*)$/.exec(line);
+    if (!m) return;
+    const [, prefix, marker, content] = m;
+    const afterCaret = ed.value.slice(caret);
+    const restOfLine = afterCaret.split("\n", 1)[0] ?? "";
+    const emptyItem = !content.trim() || /^\[[ xX]\]\s*$/.test(content);
+    if (emptyItem && !restOfLine.trim()) {
+      // Empty item (incl. bare `- [ ]`): Enter exits instead of looping.
+      event.preventDefault();
+      this.insertEditorText("\n", lineStart, caret);
+      return;
+    }
+    let next = marker;
+    const num = /^(\d{1,9})([.)])$/.exec(marker);
+    if (num) next = String(Number(num[1]) + 1).padStart(num[1].length, "0") + num[2];
+    if (/^\[[ xX]\](\s+|$)/.test(content)) next = `${next} [ ]`;
+    event.preventDefault();
+    this.insertEditorText(`\n${prefix}${next} `, caret, caret);
   }
 
   private onEditorPaste(event: ClipboardEvent): void {

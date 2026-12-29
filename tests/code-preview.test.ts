@@ -62,7 +62,7 @@ describe("Code Markdown preview safety", () => {
     expect(html).toContain("&lt;tag&gt;");
   });
 
-  it("marks Mermaid fences while retaining escaped source and copy", () => {
+  it("marks Mermaid fences while retaining escaped source and copy button (hidden after render)", () => {
     const source = "graph TD\n  A --> B\n";
     const { html, fences } = render(`\`\`\`mermaid\n${source}\`\`\``);
     expect(fences).toEqual([source]);
