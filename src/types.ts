@@ -48,8 +48,8 @@ export interface Settings {
   pdf_progress: Record<string, LastPdf>;
 }
 
-/** Bốn view của popup: PDF + Timer + hai picker. */
-export type AppView = "pdf" | "timer" | "icons" | "glyphs";
+/** Năm view của popup: Code + PDF + Timer + hai picker. */
+export type AppView = "code" | "pdf" | "timer" | "icons" | "glyphs";
 
 /** Picker gần nhất — nguồn sự thật duy nhất khi ghim Tắt / Esc / type-to-switch. */
 export type PickerView = "pdf" | "icons" | "glyphs";

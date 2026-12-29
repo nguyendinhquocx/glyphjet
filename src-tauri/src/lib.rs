@@ -9,6 +9,7 @@
 //   settings.rs — tauri-plugin-store read/write
 
 mod clipboard;
+mod code;
 mod commands;
 mod hotkey;
 mod pdf;
@@ -117,6 +118,12 @@ pub fn run() {
             commands::register_hotkey,
             commands::read_pdf_bytes,
             commands::pick_pdf_file,
+            code::open_code_source,
+            code::read_code_asset,
+            code::pick_code_file,
+            code::fetch_code_image,
+            code::export_code_draft,
+            commands::quit_app,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GlyphJet");

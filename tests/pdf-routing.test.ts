@@ -2,15 +2,21 @@ import { describe, expect, it } from "vitest";
 import { resolveLandingView, routeTypeSwitch, viewForHotkey } from "../src/view-routing";
 
 describe("PDF view routing", () => {
-  it("maps Ctrl+1..4 to PDF, Timer, Icons, Glyphs", () => {
-    expect(["1", "2", "3", "4"].map(viewForHotkey)).toEqual([
+  it("maps Ctrl+1..5 to Code, PDF, Timer, Icons, Glyphs", () => {
+    expect(["1", "2", "3", "4", "5"].map(viewForHotkey)).toEqual([
+      "code",
       "pdf",
       "timer",
       "icons",
       "glyphs",
     ]);
-    expect(viewForHotkey("5")).toBeNull();
+    expect(viewForHotkey("6")).toBeNull();
     expect(viewForHotkey("toString")).toBeNull();
+  });
+
+  it("keeps Code on reopen regardless of timer pin", () => {
+    expect(resolveLandingView("code", "glyphs", true)).toBe("code");
+    expect(resolveLandingView("code", "pdf", false)).toBe("code");
   });
 
   it("routes type-to-switch away from PDF to Glyphs", () => {

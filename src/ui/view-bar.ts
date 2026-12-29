@@ -4,13 +4,10 @@
 // kích hoạt bằng click native.
 
 import type { AppView } from "../types";
+import { VIEW_ORDER } from "../view-routing";
 
-const VIEWS: { id: AppView; label: string }[] = [
-  { id: "pdf", label: "PDF" },
-  { id: "timer", label: "Timer" },
-  { id: "icons", label: "Icons" },
-  { id: "glyphs", label: "Glyphs" },
-];
+const LABELS: Record<AppView, string> = { code: "Code", pdf: "PDF", timer: "Timer", icons: "Icons", glyphs: "Glyphs" };
+const VIEWS = VIEW_ORDER.map((id) => ({ id, label: LABELS[id] }));
 
 export function renderViewBar(
   activeView: AppView,

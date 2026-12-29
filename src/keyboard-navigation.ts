@@ -87,7 +87,7 @@ function navigateViewbar(
     if (next === index) return;
 
     const nextView = siblings[next]!.dataset.view;
-    if (nextView !== "pdf" && nextView !== "timer" && nextView !== "icons" && nextView !== "glyphs") return;
+    if (nextView !== "code" && nextView !== "pdf" && nextView !== "timer" && nextView !== "icons" && nextView !== "glyphs") return;
     onViewChange(nextView);
     window.requestAnimationFrame(() => {
       const replacement = document.querySelector<HTMLElement>(
@@ -98,6 +98,13 @@ function navigateViewbar(
   } else if (event.key === "ArrowDown") {
     // PDF: xuống control đầu trong chrome; Timer: nút chạy/dừng; picker: search.
     event.preventDefault();
+    if (current.dataset.view === "code") {
+      const hasDoc = document.querySelector<HTMLElement>(".i-code-root")?.dataset.codeHasDoc === "true";
+      const candidates = Array.from(document.querySelectorAll<HTMLElement>(".i-code-preview, .i-code-pre, .i-code-editor"));
+      const reader = hasDoc ? (candidates.find((el) => !el.hidden && el.closest("[hidden]") === null) ?? null) : null;
+      (reader ?? document.querySelector<HTMLElement>(".i-code-path"))?.focus({ preventScroll: true });
+      return;
+    }
     if (current.dataset.view === "pdf") {
       const pdfControl = document.querySelector<HTMLElement>(
         ".i-pdf-bar button:not(:disabled), .i-pdf-empty button"

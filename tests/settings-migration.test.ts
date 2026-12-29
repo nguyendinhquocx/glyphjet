@@ -50,6 +50,11 @@ describe("normalizeSettings (migration)", () => {
     expect(normalizeSettings(weird).last_picker_view).toBe("glyphs");
   });
 
+  it("last_picker_view=code không được lưu lại thành picker", () => {
+    const saved = { ...OLD_SETTINGS, last_picker_view: "code" } as unknown as Settings;
+    expect(normalizeSettings(saved).last_picker_view).toBe("glyphs");
+  });
+
   it("last_pdf sai shape không làm mất settings khác", () => {
     const weird = {
       ...OLD_SETTINGS,

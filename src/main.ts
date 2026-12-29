@@ -62,6 +62,7 @@ import {
 import type { AppView, IconItem, IconType, PickerView } from "./types";
 import { resolveLandingView, routeTypeSwitch, viewForHotkey } from "./view-routing";
 import type { PdfViewController } from "./ui/pdf-view";
+import type { CodeViewController } from "./ui/code-view";
 import type { LastPdf } from "./types";
 
 const DEBOUNCE_MS = 80;
@@ -80,6 +81,8 @@ let lastPickerView: PickerView = "glyphs";
 let pinOnOpen = true;
 let initialized = false;
 let pendingShow = false;
+let navigationGeneration = 0;
+let showGeneration = 0;
 let devLandingOverride: AppView | null = null;
 
 // ---- Icons view state (query/filter riêng từng picker) ----
@@ -100,6 +103,17 @@ let pdfSaveTimer: number | null = null;
 let pdfViewer: PdfViewController | null = null;
 let pdfViewerPromise: Promise<PdfViewController> | null = null;
 let pdfMountGeneration = 0;
+let codeMountGeneration = 0;
+let codeViewer: CodeViewController | null = null;
+let codeViewerPromise: Promise<CodeViewController> | null = null;
+
+function getCodeViewer(): Promise<CodeViewController> {
+  if (codeViewer) return Promise.resolve(codeViewer);
+  codeViewerPromise ??= import("./ui/code-view")
+    .then(({ CodeViewController: Controller }) => (codeViewer = new Controller()))
+    .catch((error: unknown) => { codeViewerPromise = null; throw error; });
+  return codeViewerPromise;
+}
 
 function getPdfViewer(): Promise<PdfViewController> {
   if (pdfViewer) return Promise.resolve(pdfViewer);
@@ -154,6 +168,17 @@ function renderContent(): void {
   if (!root) return;
   root.replaceChildren();
 
+  if (activeView === "code") {
+    const generation = ++codeMountGeneration;
+    void getCodeViewer().then((viewer) => {
+      if (viewer.isIntentCurrent(generation, codeMountGeneration, activeView) && document.getElementById("content") === root) viewer.mount(root);
+    }).catch((error: unknown) => {
+      console.warn("[glyphjet] Code module failed to load", error);
+      if (generation === codeMountGeneration && activeView === "code") root.replaceChildren(renderEmpty("Code could not load."));
+    });
+    return;
+  }
+  codeMountGeneration += 1;
   if (activeView === "pdf") {
     const generation = ++pdfMountGeneration;
     void getPdfViewer()
@@ -351,7 +376,13 @@ function focusSearchInput(): void {
 /** Focus-đáp theo bảng spec: Timer -> nút chạy/dừng; picker -> ô search (caret cuối). */
 function focusViewLanding(): void {
   if (activeView === "timer") focusTimerActionButton();
-  else if (activeView === "pdf") {
+  else if (activeView === "code") {
+    const generation = codeMountGeneration;
+    const focusedBefore = document.activeElement;
+    void getCodeViewer().then((viewer) => {
+      if (viewer.isIntentCurrent(generation, codeMountGeneration, activeView, document.activeElement === focusedBefore)) viewer.focusLanding();
+    }).catch((error: unknown) => console.warn("[glyphjet] Code focus failed", error));
+  } else if (activeView === "pdf") {
     const generation = pdfMountGeneration;
     void getPdfViewer()
       .then((viewer) => {
@@ -713,12 +744,13 @@ function flushPdfProgress(): void {
 // ---- View machine + landing ----
 
 function activateView(view: AppView, opts: { focus?: boolean } = {}): void {
+  navigationGeneration += 1;
   if (activeView === "pdf" && view !== "pdf") {
     flushPdfProgress();
     pdfMountGeneration += 1;
     pdfViewer?.unmount();
   }
-  if (view !== "timer" && lastPickerView !== view) {
+  if (view !== "timer" && view !== "code" && lastPickerView !== view) {
     // Nguồn sự thật duy nhất: cập nhật mỗi khi một picker trở thành active.
     lastPickerView = view;
     void savePickerView(view).catch((error: unknown) => {
@@ -742,10 +774,13 @@ function activateView(view: AppView, opts: { focus?: boolean } = {}): void {
  * filter nguồn Icons, trạng thái Timer; modal luôn đóng; trang về 1.
  */
 async function openSequence(): Promise<void> {
+  const show = ++showGeneration;
+  const navigation = navigationGeneration;
   closeModal(false);
   cancelPendingSearch();
   cancelPendingIconSearch();
   const settings = await getSettings();
+  if (show !== showGeneration || navigation !== navigationGeneration) return;
   pinOnOpen = settings.pin_on_open;
   lastPickerView = settings.last_picker_view;
   lastPdfProgress = settings.last_pdf;
@@ -834,8 +869,9 @@ function installMainKeyboard(): void {
     const altGraph =
       typeof event.getModifierState === "function" && event.getModifierState("AltGraph");
 
-    // Ctrl+1..4 nhảy view — kể cả khi modal mở (đóng modal rồi nhảy).
+    // Ctrl+1..5 nhảy view — kể cả khi modal mở (đóng modal rồi nhảy).
     if (event.ctrlKey && !altGraph && !event.metaKey && !event.altKey) {
+      if (document.querySelector(".i-code-quit-overlay")) return;
       const view = viewForHotkey(event.key);
       if (view) {
         event.preventDefault();
@@ -927,7 +963,7 @@ function applyDevHooks(): void {
   const seed = Number(params.get("seedTimerMs"));
   if (Number.isFinite(seed) && seed > 0) timerState.accumulatedMs = clampElapsed(seed);
   const view = params.get("view");
-  if (view === "pdf" || view === "timer" || view === "icons" || view === "glyphs") {
+  if (view === "code" || view === "pdf" || view === "timer" || view === "icons" || view === "glyphs") {
     devLandingOverride = view;
   }
 }
@@ -938,6 +974,25 @@ async function init(): Promise<void> {
   // show đến trước khi listener sẵn sàng sẽ không bị rơi mất.
   await listen("glyphjet-shown", onPopupShown).catch((error: unknown) => {
     console.warn("[glyphjet] focus event unavailable", error);
+  });
+  // Tray Exit handshake: Rust no longer quits blindly; the frontend owns
+  // draft state and must confirm clean/saved/discarded first.
+  void listen("glyphjet-quit-requested", async () => {
+    if (!codeViewer || !codeViewer.hasDirtyDraft()) {
+      void invoke("quit_app").catch(() => undefined);
+      return;
+    }
+    void invoke("show_popup").catch(() => undefined);
+    activateView("code", { focus: false });
+    const choice = await codeViewer.confirmQuit();
+    if (choice === "discard") {
+      void invoke("quit_app").catch(() => undefined);
+    } else if (choice === "save") {
+      const saved = await codeViewer.saveDraftAndCopy();
+      if (saved) void invoke("quit_app").catch(() => undefined);
+    }
+  }).catch((error: unknown) => {
+    console.warn("[glyphjet] quit handshake unavailable", error);
   });
   void registerPdfDragDrop().catch((error: unknown) => {
     console.warn("[glyphjet] PDF drag-drop unavailable", error);

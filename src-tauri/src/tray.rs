@@ -3,7 +3,7 @@
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Manager, Runtime,
+    AppHandle, Emitter, Manager, Runtime,
 };
 use tauri_plugin_autostart::ManagerExt;
 
@@ -54,7 +54,15 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), tauri::Error> {
                 }
             }
             "exit" => {
-                app_handle.exit(0);
+                // Do not quit blindly: the frontend owns draft state and must
+                // confirm the draft is clean/saved/discarded first. If the
+                // frontend never answers, the app stays alive (spec §3).
+                match app_handle.get_webview_window("spotlight") {
+                    Some(window) => {
+                        let _ = window.emit("glyphjet-quit-requested", ());
+                    }
+                    None => app_handle.exit(0),
+                }
             }
             _ => {}
         })

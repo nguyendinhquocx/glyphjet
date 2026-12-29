@@ -60,6 +60,13 @@ pub async fn read_pdf_bytes(path: String) -> Result<tauri::ipc::Response, String
     pdf::read_pdf_bytes(&path).map(tauri::ipc::Response::new)
 }
 
+/// Quit the app. Only invoked by the frontend after the tray-quit handshake
+/// (draft check) confirms it is safe to exit.
+#[tauri::command]
+pub fn quit_app<R: Runtime>(app: tauri::AppHandle<R>) {
+    app.exit(0);
+}
+
 /// Open the native PDF-only picker without blocking the WebView main thread.
 #[tauri::command]
 pub async fn pick_pdf_file() -> Option<pdf::PickedPdf> {

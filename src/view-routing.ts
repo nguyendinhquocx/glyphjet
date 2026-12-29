@@ -1,19 +1,11 @@
 import type { AppView, PickerView } from "./types";
 
-/** Maps the Ctrl+1..4 keys to the four popup views. */
+export const VIEW_ORDER: readonly AppView[] = ["code", "pdf", "timer", "icons", "glyphs"];
+
+/** Maps Ctrl+1..5 to the physical view order. */
 export function viewForHotkey(key: string): AppView | null {
-  switch (key) {
-    case "1":
-      return "pdf";
-    case "2":
-      return "timer";
-    case "3":
-      return "icons";
-    case "4":
-      return "glyphs";
-    default:
-      return null;
-  }
+  if (!/^[1-5]$/.test(key)) return null;
+  return VIEW_ORDER[Number(key) - 1] ?? null;
 }
 
 /** PDF has no search field, so typing from Timer routes to Glyphs instead. */
@@ -32,6 +24,7 @@ export function resolveLandingView(
   lastPickerView: PickerView,
   pinOnOpen: boolean
 ): AppView {
+  if (activeView === "code") return "code";
   if (!pinOnOpen) return lastPickerView;
   return activeView === "pdf" ? "pdf" : "timer";
 }
