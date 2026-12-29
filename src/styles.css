@@ -113,8 +113,8 @@ input { font: inherit; }
 
 /* Code view (T2 reader): white-first shell, black text, no syntax color. */
 .i-code-root { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 8px; }
-.i-code-editor { box-sizing: border-box; width: 100%; min-height: 320px; padding: 12px; border: 0; border-radius: 10px; background: var(--surface); color: var(--text); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.5; resize: vertical; }
-.i-code-editor:focus { background: var(--hover); }
+.i-code-editor { box-sizing: border-box; width: 100%; min-height: 320px; padding: 12px 2px; border: 0; outline: none; background: transparent; color: var(--text); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.5; resize: vertical; }
+.i-code-editor:focus { background: transparent; outline: none; }
 .i-code-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
 .i-code-quit-overlay { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgb(255 255 255 / 0.72); }
 .i-code-quit-box { display: flex; flex-direction: column; gap: 12px; max-width: 430px; padding: 18px; border-radius: 14px; background: #fff; box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); color: var(--text); }
@@ -122,8 +122,9 @@ input { font: inherit; }
 .i-code-quit-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .i-code-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .i-code-toolbar .i-code-path { flex: 1 1 180px; width: auto; }
-.i-code-btn { padding: 6px 12px; border: 0; border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
-.i-code-btn:hover { background: var(--hover); }
+.i-code-btn { padding: 6px 8px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.i-code-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
+.i-code-btn:focus-visible { outline: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .i-code-btn[aria-pressed="true"] { font-weight: 700; }
 .i-code-btn:disabled { color: var(--text-muted); cursor: default; }
 .i-code-file { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 13px; }
@@ -131,12 +132,14 @@ input { font: inherit; }
 .i-code-menu-wrap { position: relative; }
 .i-code-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 240px; max-width: min(520px, 88vw); padding: 4px; border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.14); }
 .i-code-recent-item { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.i-code-recent-item:hover { background: var(--hover); }
+.i-code-recent-item:hover { text-decoration: underline; text-underline-offset: 3px; }
+.i-code-recent-item:focus-visible { outline: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .i-code-raw { display: flex; align-items: flex-start; }
 .i-code-gutter { flex: 0 0 auto; padding: 12px 10px 12px 2px; color: var(--text-muted); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.5; text-align: right; white-space: pre; user-select: none; }
 .i-code-pre { flex: 1 1 auto; min-width: 0; margin: 0; padding: 12px 4px; overflow-x: auto; color: var(--text); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.5; white-space: pre; }
 .i-code-pre code { font: inherit; }
 .i-code-preview { color: var(--text); font-size: 14px; line-height: 1.55; overflow-wrap: break-word; }
+.i-code-preview:focus-visible, .i-code-pre:focus-visible { outline: none; }
 .i-code-preview h1 { font-size: 22px; line-height: 1.25; }
 .i-code-preview h2 { font-size: 18px; line-height: 1.3; }
 .i-code-preview h3 { font-size: 16px; line-height: 1.35; }
@@ -144,10 +147,13 @@ input { font: inherit; }
 .i-code-preview table { border-collapse: collapse; }
 .i-code-preview th, .i-code-preview td { padding: 4px 8px; border: 1px solid #e0e0e0; text-align: left; }
 .i-code-fencewrap { position: relative; margin: 10px 0; }
-.i-code-fencewrap pre { margin: 0; padding: 10px 12px; overflow-x: auto; border-radius: 10px; background: var(--surface); }
-.i-code-copy { position: absolute; top: 6px; right: 6px; padding: 3px 10px; border: 0; border-radius: 999px; background: var(--hover); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-.i-code-img-https { padding: 6px 12px; border: 0; border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
-.i-code-img-https:hover { background: var(--hover); }
+.i-code-fencewrap pre { margin: 0; padding: 10px 2px; overflow-x: auto; background: transparent; }
+.i-code-copy { position: absolute; top: 6px; right: 6px; padding: 3px 6px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.i-code-copy:hover { text-decoration: underline; text-underline-offset: 3px; }
+.i-code-copy:focus-visible { outline: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.i-code-img-https { padding: 6px 8px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.i-code-img-https:hover { text-decoration: underline; text-underline-offset: 3px; }
+.i-code-img-https:focus-visible { outline: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .i-code-img-error, .i-code-img-blocked { color: var(--text-muted); font-size: 13px; }
 
 .i-filter-row {
