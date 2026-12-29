@@ -166,6 +166,7 @@ function requiresMoreText(query: string): boolean {
 function renderContent(): void {
   const root = document.getElementById("content");
   if (!root) return;
+  codeViewer?.beforeUnmount(root);
   root.replaceChildren();
 
   if (activeView === "code") {
@@ -891,6 +892,12 @@ function installMainKeyboard(): void {
     }
 
     if (event.ctrlKey && !altGraph && !event.metaKey && !event.altKey) {
+      // Quit dialog owns the keyboard: no view shortcuts while it is open.
+      if (document.querySelector(".i-code-quit-overlay")) return;
+      // Code view chords (Ctrl+O picker / Ctrl+F path / Ctrl+P draft /
+      // Ctrl+E mode / Ctrl+S save) work with focus anywhere in Code,
+      // including the draft editor — document-level dispatch, not element.
+      if (activeView === "code" && codeViewer?.handleAppShortcut(event)) return;
       if (activeView === "timer" && ["a", "c", "x", "v"].includes(event.key.toLowerCase())) {
         event.preventDefault();
       }
@@ -901,6 +908,11 @@ function installMainKeyboard(): void {
     // khi đã ghim — UAT owner 2026-12-14), pin Tắt về lastPickerView -> picker ẩn.
     if (event.key === "Escape") {
       event.preventDefault();
+      const quitOverlay = document.querySelector<HTMLElement>(".i-code-quit-overlay");
+      if (quitOverlay) {
+        quitOverlay.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        return;
+      }
       if (activeView === "timer" && !pinOnOpen) activateView(lastPickerView, { focus: true });
       else {
         if (activeView === "pdf") flushPdfProgress();

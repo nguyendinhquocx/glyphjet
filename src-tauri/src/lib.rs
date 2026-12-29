@@ -119,6 +119,7 @@ pub fn run() {
             commands::read_pdf_bytes,
             commands::pick_pdf_file,
             code::open_code_source,
+            code::resolve_wrapped_code_path,
             code::read_code_asset,
             code::pick_code_file,
             code::fetch_code_image,

@@ -30,6 +30,39 @@ export function isCodeIntentCurrent(
   return expectedGeneration === currentGeneration && activeView === "code" && focusUnchanged;
 }
 
+/** Hard cap shared with the Rust resolver: at most 16 join candidates. */
+export const WRAPPED_MAX_CANDIDATES = 16;
+
+/**
+ * A wrapped path arrives with real line breaks. Each break (plus the
+ * indentation spaces/tabs hugging it) is one boundary with two possible
+ * joins: remove it entirely, or collapse it into a single space. Every other
+ * space in the text is kept verbatim. Returns 2^boundaries variants in a
+ * deterministic order (all-removals first), or null when the combinatorics
+ * exceed WRAPPED_MAX_CANDIDATES.
+ */
+export function inferWrappedJoinVariants(raw: string): string[] | null {
+  const spans: Array<[number, number]> = [];
+  const boundary = /[ \t]*(?:\r\n|\r|\n)[ \t]*/g;
+  let match: RegExpExecArray | null;
+  while ((match = boundary.exec(raw)) !== null) spans.push([match.index, match.index + match[0].length]);
+  if (spans.length === 0) return [];
+  if (2 ** spans.length > WRAPPED_MAX_CANDIDATES) return null;
+  const variants: string[] = [];
+  for (let mask = 0; mask < 2 ** spans.length; mask++) {
+    let joined = "";
+    let cursor = 0;
+    for (let i = 0; i < spans.length; i++) {
+      joined += raw.slice(cursor, spans[i][0]);
+      if ((mask >> i) & 1) joined += " ";
+      cursor = spans[i][1];
+    }
+    joined += raw.slice(cursor);
+    variants.push(joined);
+  }
+  return variants;
+}
+
 // ---- Markdown preview (safe renderer over markdown-it tokens) ----
 
 export interface PreviewRender {
@@ -88,6 +121,23 @@ function escapeHtml(text: string): string {
 }
 
 /**
+ * Preview-only display transform: hides a YAML frontmatter block at the very
+ * start of the text when (and only when) a closing `---` delimiter exists.
+ * An opening delimiter without a closer, and every `---` after the first
+ * line, are left untouched (normal horizontal rules keep rendering). The
+ * value returned is never written back into source text, Raw mode, the draft
+ * buffer, copy or save.
+ */
+export function stripYamlFrontmatterForPreview(text: string): string {
+  const opening = /^(?:\uFEFF)?---[ \t]*(?:\r?\n)/.exec(text);
+  if (!opening) return text;
+  const start = opening[0].length;
+  const closing = /^---[ \t]*(?:\r?\n|$)/m.exec(text.slice(start));
+  if (!closing) return text;
+  return text.slice(start + closing.index + closing[0].length);
+}
+
+/**
  * Build a Preview renderer on a markdown-it instance. Raw HTML is escaped by
  * the caller passing html:false; link/image rules here never emit a remote
  * auto-loading src and never emit executable schemes.
@@ -135,7 +185,9 @@ export function createPreviewRenderer(md: any): (src: string) => PreviewRender {
 
   md.renderer.rules.fence = (tokens: any[], idx: number, _options: any, env: any) => {
     const fenceIndex = env.fences.push(tokens[idx].content) - 1;
-    return `<div class="i-code-fencewrap"><button type="button" class="i-code-copy" data-code-copy="${fenceIndex}">Copy</button><pre><code>${escapeHtml(tokens[idx].content)}</code></pre></div>`;
+    const language = String(tokens[idx].info ?? "").trim().split(/\s+/)[0].toLowerCase();
+    const mermaid = language === "mermaid" || language === "mmd" ? ` data-code-mermaid="${fenceIndex}"` : "";
+    return `<div class="i-code-fencewrap"${mermaid}><button type="button" class="i-code-copy" data-code-copy="${fenceIndex}">Copy</button><pre><code>${escapeHtml(tokens[idx].content)}</code></pre></div>`;
   };
 
   return (src: string): PreviewRender => {
@@ -159,11 +211,6 @@ interface CodeAsset {
 }
 
 interface PickedCode {
-  path: string;
-  name: string;
-}
-
-interface RecentEntry {
   path: string;
   name: string;
 }
@@ -207,6 +254,12 @@ const OPEN_ERRORS: Record<string, string> = {
   binary_file: "File có vẻ là nhị phân, không đọc dạng chữ được.",
   reparse_point: "File nằm sau liên kết (symlink/junction) nên bị từ chối.",
   read_failed: "Không đọc được file.",
+};
+
+const WRAP_RESOLVE_ERRORS: Record<string, string> = {
+  ambiguous_path: "Đường dẫn xuống dòng có nhiều cách nối đều trỏ tới file hợp lệ. Sửa trực tiếp trong ô path (xoá chỗ xuống dòng) rồi Enter.",
+  not_found: "Không tìm thấy file: không cách nối dòng nào khớp. Kiểm tra lại đường dẫn rồi Enter.",
+  invalid_path: OPEN_ERRORS.invalid_path,
 };
 
 const ASSET_ERRORS: Record<string, string> = {
@@ -268,8 +321,6 @@ export class CodeViewController {
   private readonly reloadBtn = document.createElement("button");
   private readonly rawBtn = document.createElement("button");
   private readonly previewBtn = document.createElement("button");
-  private readonly recentsBtn = document.createElement("button");
-  private readonly recentsMenu = document.createElement("div");
   private readonly gutter = document.createElement("div");
   private readonly pre = document.createElement("pre");
   private readonly codeEl = document.createElement("code");
@@ -280,13 +331,14 @@ export class CodeViewController {
   private readonly saveBtn = document.createElement("button");
   private readonly formatMdBtn = document.createElement("button");
   private readonly formatTxtBtn = document.createElement("button");
+  private readonly clearBtn = document.createElement("button");
 
   private doc: DocState | null = null;
   private mode: CodeMode = "raw";
   private readonly modeByPath = new Map<string, CodeMode>();
   private readonly scrollByPath = new Map<string, { top: number; left: number }>();
-  private readonly recents: RecentEntry[] = [];
   private readonly blobUrls = new Set<string>();
+  private readonly mermaidBlobUrls = new Set<string>();
   private fences: string[] = [];
   private previewCache: { text: string; render: PreviewRender } | null = null;
   private scratch: { text: string; format: "md" | "txt" } | null = null;
@@ -295,6 +347,13 @@ export class CodeViewController {
   private readonly draftAssets = new Map<string, { bytes: Uint8Array; mime: string; pending: boolean; expected: number }>();
   private assetCounter = 0;
   private savedCaret = { start: 0, end: 0 };
+  private draftEditorScroll = 0;
+  private draftPreviewScroll = 0;
+  private readonly onContentScroll = () => {
+    if (this.root.isConnected && this.scratchActive && this.draftMode === "preview") {
+      this.draftPreviewScroll = this.contentEl()?.scrollTop ?? 0;
+    }
+  };
   private lastSavedText: string | null = null;
   private savePending = false;
   private pendingImageInserts = 0;
@@ -306,9 +365,14 @@ export class CodeViewController {
   private openRunning = false;
   private openGeneration = 0;
   private focusGeneration = 0;
+  private wrappedPending: { display: string; candidates: string[]; epoch: number } | null = null;
+  private wrappedEpoch = 0;
+  private wrappedResolving = false;
   private assetInFlight = 0;
   private readonly assetQueue: AssetJob[] = [];
   private observer: IntersectionObserver | null = null;
+  private successTimer: number | null = null;
+  private saveStatusGeneration = 0;
 
   constructor() {
     this.root.className = "i-code-root";
@@ -318,7 +382,6 @@ export class CodeViewController {
 
     this.pathInput.className = "i-code-path i-search-input";
     this.pathInput.type = "text";
-    this.pathInput.placeholder = "Đường dẫn file";
     this.pathInput.setAttribute("aria-label", "Đường dẫn file");
     this.pathInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -326,24 +389,25 @@ export class CodeViewController {
         void this.openFromInput();
       }
     });
+    this.pathInput.addEventListener("paste", (event) => this.onPathPaste(event));
+    this.pathInput.addEventListener("input", () => {
+      this.bumpWrapped();
+      this.syncClearBtn();
+    });
 
-    const openBtn = this.makeButton("Mở", () => void this.openFromInput());
+    this.clearBtn.type = "button";
+    this.clearBtn.className = "i-code-btn i-code-clear";
+    this.clearBtn.textContent = "×";
+    this.clearBtn.hidden = true;
+    this.clearBtn.setAttribute("aria-label", "Xoá path và tài liệu đang mở");
+    this.clearBtn.addEventListener("click", () => this.resetToEmpty());
+
     const pickBtn = this.makeButton("Chọn file…", () => void this.pickFile());
-
-    const recentsWrap = document.createElement("div");
-    recentsWrap.className = "i-code-menu-wrap";
-    this.recentsBtn = this.makeButton("Gần đây", () => this.toggleRecentsMenu());
-    this.recentsBtn.setAttribute("aria-haspopup", "menu");
-    this.recentsMenu.className = "i-code-menu";
-    this.recentsMenu.setAttribute("role", "menu");
-    this.recentsMenu.hidden = true;
-    this.recentsMenu.addEventListener("keydown", (event) => this.onRecentsKeydown(event));
-    recentsWrap.append(this.recentsBtn, this.recentsMenu);
 
     this.reloadBtn = this.makeButton("Tải lại", () => void this.reloadCurrent());
     this.reloadBtn.hidden = true;
 
-    this.rawBtn = this.makeButton("Raw", () => this.setMode("raw"));
+    this.rawBtn = this.makeButton("Xem", () => this.toggleModeCurrent());
     this.previewBtn = this.makeButton("Preview", () => this.setMode("preview"));
     this.rawBtn.hidden = true;
     this.previewBtn.hidden = true;
@@ -359,7 +423,7 @@ export class CodeViewController {
     this.formatTxtBtn.hidden = true;
 
     this.fileLabel.className = "i-code-file";
-    toolbar.append(this.pathInput, openBtn, pickBtn, recentsWrap, this.reloadBtn, this.rawBtn, this.previewBtn, this.formatMdBtn, this.formatTxtBtn, this.saveBtn, draftBtn, this.fileLabel);
+    toolbar.append(this.pathInput, this.clearBtn, pickBtn, this.rawBtn, this.saveBtn, draftBtn, this.saveStatus);
 
     this.errorBox.className = "i-code-error";
     this.errorBox.hidden = true;
@@ -387,6 +451,7 @@ export class CodeViewController {
     this.editor.setAttribute("aria-label", "Nháp");
     this.editor.hidden = true;
     this.editor.addEventListener("input", () => this.syncDraftFromEditor());
+    this.editor.addEventListener("scroll", () => { this.draftEditorScroll = this.editor.scrollTop; });
     this.editor.addEventListener("keyup", () => this.captureCaret());
     this.editor.addEventListener("click", () => this.captureCaret());
     this.editor.addEventListener("select", () => this.captureCaret());
@@ -394,21 +459,13 @@ export class CodeViewController {
 
     this.saveStatus.className = "i-code-saved";
     this.saveStatus.hidden = true;
+    this.saveStatus.setAttribute("role", "status");
 
-    this.root.addEventListener("keydown", (event) => this.onRootKeydown(event));
     this.root.addEventListener("focusin", () => {
       this.focusGeneration += 1;
     });
 
-    document.addEventListener("pointerdown", (event) => {
-      if (this.recentsMenu.hidden) return;
-      const target = event.target as Node;
-      if (!this.recentsMenu.contains(target) && !this.recentsBtn.contains(target)) {
-        this.closeRecentsMenu(false);
-      }
-    });
-
-    this.root.append(toolbar, this.errorBox, this.saveStatus, this.editor, this.rawView, this.previewView);
+    this.root.append(toolbar, this.errorBox, this.editor, this.rawView, this.previewView);
   }
 
   private makeButton(label: string, onClick: () => void): HTMLButtonElement {
@@ -421,8 +478,32 @@ export class CodeViewController {
   }
 
   mount(container: HTMLElement): void {
+    // Re-entering the code view is a new intent: drop pending wrapped state.
+    this.bumpWrapped();
+    container.removeEventListener("scroll", this.onContentScroll);
+    container.addEventListener("scroll", this.onContentScroll);
     container.appendChild(this.root);
-    if (this.doc) void this.renderDoc();
+    if (this.doc || this.scratchActive) void this.renderDoc();
+  }
+
+  beforeUnmount(container: HTMLElement): void {
+    if (!container.contains(this.root)) return;
+    if (this.scratchActive) {
+      if (this.draftMode === "raw") {
+        this.captureCaret();
+        this.draftEditorScroll = this.editor.scrollTop;
+      } else {
+        this.draftPreviewScroll = container.scrollTop;
+      }
+    } else {
+      this.saveScroll();
+    }
+    this.bumpWrapped();
+    ++this.openGeneration;
+    ++this.focusGeneration;
+    ++this.renderGeneration;
+    this.openQueue = null;
+    container.removeEventListener("scroll", this.onContentScroll);
   }
 
   focusLanding(): void {
@@ -456,7 +537,120 @@ export class CodeViewController {
     this.errorBox.textContent = "";
   }
 
+  /** Hides the saved/status row and cancels its pending auto-hide timer. */
+  private hideSavedStatus(): void {
+    this.saveStatusGeneration += 1;
+    if (this.successTimer !== null) {
+      window.clearTimeout(this.successTimer);
+      this.successTimer = null;
+    }
+    this.saveStatus.hidden = true;
+    this.saveStatus.replaceChildren();
+  }
+
+  private syncClearBtn(): void {
+    this.clearBtn.hidden = this.pathInput.value.length === 0;
+  }
+
+  /**
+   * R2 clear: Enter on an empty path or the × button returns Code to the
+   * initial no-document state. The RAM draft, pending image inserts and the
+   * quit guard stay untouched; stale async work (open, wrapped resolve,
+   * render, assets, focus) is invalidated via generation bumps, and stale
+   * error/status text is hidden. The view becomes empty even from draft;
+   * its RAM buffer remains available when the user selects Nháp again.
+   */
+  public resetToEmpty(): void {
+    this.bumpWrapped();
+    ++this.openGeneration;
+    this.openQueue = null;
+    ++this.focusGeneration;
+    this.pathInput.value = "";
+    this.syncClearBtn();
+    this.hideError();
+    this.hideSavedStatus();
+    if (this.scratchActive && this.draftMode === "raw") this.syncDraftFromEditor();
+    this.scratchActive = false;
+    this.revokeBlobs();
+    this.observer?.disconnect();
+    this.assetQueue.length = 0;
+    this.doc = null;
+    void this.renderDoc();
+    this.pathInput.focus({ preventScroll: true });
+  }
+
+  /** Any new user intent (typing, pasting, picking, draft, mode, remount) kills staged wrapped state and in-flight resolution. */
+  private bumpWrapped(): void {
+    this.wrappedPending = null;
+    this.wrappedEpoch += 1;
+  }
+
+  private onPathPaste(event: ClipboardEvent): void {
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    // Ordinary paste (even with spaces) stays fully native.
+    if (!text || !/\r|\n/.test(text)) return;
+    event.preventDefault();
+    this.applyWrappedPaste(text);
+  }
+
+  /**
+   * Wrapped-clipboard paste: infer the possible joins, canonicalize each full
+   * candidate through parseOpenPath, stage them for Enter-time resolution.
+   * Nothing is opened or probed here.
+   */
+  private applyWrappedPaste(text: string): void {
+    const input = this.pathInput;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    const before = input.value.slice(0, start);
+    const after = input.value.slice(end);
+    const variants = inferWrappedJoinVariants(text);
+    if (variants === null) {
+      this.bumpWrapped();
+      this.showError(`Đường dẫn xuống dòng quá nhiều (tối đa ${Math.log2(WRAPPED_MAX_CANDIDATES)} chỗ ngắt). Nối thành một dòng rồi dán lại.`);
+      return;
+    }
+    const candidates: string[] = [];
+    let parseError: string | null = null;
+    for (const variant of variants) {
+      try {
+        const canonical = parseOpenPath(before + variant + after);
+        if (!candidates.includes(canonical)) candidates.push(canonical);
+      } catch (error) {
+        parseError ??= error instanceof Error ? error.message : "Đường dẫn không hợp lệ.";
+      }
+    }
+    if (candidates.length === 0) {
+      this.bumpWrapped();
+      this.showError(parseError ?? "Đường dẫn không hợp lệ.");
+      return;
+    }
+    this.bumpWrapped();
+    this.hideError();
+    input.value = candidates[0];
+    this.syncClearBtn();
+    const caret = candidates[0].length;
+    try {
+      input.setSelectionRange(caret, caret);
+    } catch {
+      // Selection placement is best-effort right after showing the value.
+    }
+    this.wrappedPending = { display: candidates[0], candidates: [...candidates], epoch: this.wrappedEpoch };
+  }
+
   private async openFromInput(): Promise<void> {
+    if (!this.pathInput.value.trim()) {
+      // R2: Enter on an empty path resets Code to the initial empty state
+      // instead of just dismissing the error row.
+      this.resetToEmpty();
+      return;
+    }
+    const pending = this.wrappedPending;
+    if (pending && pending.epoch === this.wrappedEpoch && this.pathInput.value === pending.display && this.root.isConnected) {
+      await this.resolveWrappedAndOpen(pending);
+      return;
+    }
+    this.wrappedPending = null;
     let path: string;
     try {
       path = parseOpenPath(this.pathInput.value);
@@ -467,7 +661,28 @@ export class CodeViewController {
     await this.openPath(path, true);
   }
 
+  private async resolveWrappedAndOpen(pending: { display: string; candidates: string[]; epoch: number }): Promise<void> {
+    if (this.wrappedResolving) return; // repeated Enter while in flight: no duplicate invokes
+    this.wrappedResolving = true;
+    const epoch = this.wrappedEpoch;
+    try {
+      const resolved = await invoke<string>("resolve_wrapped_code_path", { candidates: pending.candidates });
+      if (epoch !== this.wrappedEpoch || this.pathInput.value !== pending.display || !this.root.isConnected) return; // stale intent
+      this.wrappedPending = null;
+      this.pathInput.value = resolved;
+      this.syncClearBtn();
+      await this.openPath(resolved, true);
+    } catch (error) {
+      if (epoch !== this.wrappedEpoch || !this.root.isConnected) return;
+      this.showError(errorMessage(error, WRAP_RESOLVE_ERRORS, "Không mở được file."));
+    } finally {
+      this.wrappedResolving = false;
+    }
+  }
+
   private async pickFile(): Promise<void> {
+    // Opening the picker is a new intent; a pending wrapped resolve is dead.
+    this.bumpWrapped();
     const generation = ++this.openGeneration;
     let picked: PickedCode | null = null;
     try {
@@ -478,11 +693,14 @@ export class CodeViewController {
     }
     if (!picked || generation !== this.openGeneration) return;
     this.pathInput.value = picked.path;
+    this.syncClearBtn();
     await this.openPath(picked.path, true);
   }
 
   /** Serialize opens and coalesce to the latest requested path. */
   private async openPath(path: string, focusReaderAfter: boolean): Promise<void> {
+    // Any open (recents, pick, reload, resolved wrapped path) is a new intent.
+    this.bumpWrapped();
     const generation = ++this.openGeneration;
     this.openQueue = { path, generation, focusAfter: focusReaderAfter };
     if (this.openRunning) return;
@@ -507,6 +725,7 @@ export class CodeViewController {
   }
 
   private async openOnce(path: string, generation: number, focusReaderAfter: boolean): Promise<void> {
+    const focusToken = this.focusGeneration;
     this.hideError();
     this.fileLabel.textContent = "Đang mở…";
     this.fileLabel.title = "";
@@ -518,16 +737,13 @@ export class CodeViewController {
       this.observer?.disconnect();
       this.doc = { path, fileName: opened.fileName, token: opened.token, text: opened.text };
       this.scratchActive = false;
-      this.draftGeneration += 1;
-      this.saveStatus.hidden = true;
       this.renderGeneration += 1;
       this.previewCache = null;
       this.fences = [];
       this.assetQueue.length = 0;
-      this.addRecent(path, opened.fileName);
       this.mode = this.modeByPath.get(path) ?? (isMarkdownName(opened.fileName) ? "preview" : "raw");
       await this.renderDoc();
-      if (focusReaderAfter) this.focusReader();
+      if (generation === this.openGeneration && focusReaderAfter) this.focusReaderSoon(focusToken);
     } catch (error) {
       if (generation === this.openGeneration) {
         this.showError(errorMessage(error, OPEN_ERRORS, "Không mở được file."));
@@ -551,6 +767,7 @@ export class CodeViewController {
   }
 
   private setMode(mode: CodeMode): void {
+    this.bumpWrapped();
     if (this.scratchActive) {
       this.setDraftMode(mode);
       return;
@@ -566,17 +783,18 @@ export class CodeViewController {
   private updateToolbar(): void {
     const scratch = this.scratchActive ? this.scratch : null;
     const isMarkdown = scratch ? scratch.format === "md" : this.doc !== null && isMarkdownName(this.doc.fileName);
-    this.reloadBtn.hidden = scratch !== null || !this.doc;
-    this.rawBtn.hidden = !isMarkdown;
-    this.previewBtn.hidden = !isMarkdown;
+    this.reloadBtn.hidden = true;
+    this.rawBtn.hidden = !scratch || !isMarkdown;
+    this.rawBtn.textContent = this.draftMode === "raw" ? "Xem" : "Viết";
+    this.previewBtn.hidden = true;
     const currentMode = scratch ? this.draftMode : this.mode;
     this.rawBtn.setAttribute("aria-pressed", String(currentMode === "raw"));
     this.previewBtn.setAttribute("aria-pressed", String(currentMode === "preview"));
     this.saveBtn.hidden = !scratch;
-    this.formatMdBtn.hidden = !scratch;
-    this.formatTxtBtn.hidden = !scratch;
+    this.formatMdBtn.hidden = true;
+    this.formatTxtBtn.hidden = true;
     if (scratch) {
-      this.saveBtn.disabled = this.pendingImageInserts > 0;
+      this.saveBtn.disabled = this.pendingImageInserts > 0 || this.savePending;
       this.formatMdBtn.setAttribute("aria-pressed", String(scratch.format === "md"));
       this.formatTxtBtn.setAttribute("aria-pressed", String(scratch.format === "txt"));
       this.fileLabel.textContent = this.hasDirtyDraft() ? "Nháp · chưa lưu" : "Nháp";
@@ -589,6 +807,9 @@ export class CodeViewController {
 
   private async renderDoc(): Promise<void> {
     this.renderGeneration += 1;
+    // Draft preview shares the file-preview element; mark it so CSS can make
+    // it fill the remaining viewport like the draft editor does.
+    this.previewView.classList.toggle("i-code-draft-preview", this.scratchActive);
     if (this.scratchActive && this.scratch) {
       await this.renderScratchBody();
       return;
@@ -599,7 +820,15 @@ export class CodeViewController {
     this.editor.hidden = true;
     this.rawView.hidden = !doc || this.mode !== "raw";
     this.previewView.hidden = !doc || this.mode !== "preview";
-    if (!doc) return;
+    if (!doc) {
+      // Cleared/empty state: drop the previous document DOM so hidden preview
+      // images stop holding blob memory alive.
+      this.previewView.replaceChildren();
+      this.codeEl.textContent = "";
+      this.gutter.textContent = "";
+      this.fences = [];
+      return;
+    }
 
     if (this.mode === "raw") {
       this.codeEl.textContent = doc.text;
@@ -614,7 +843,8 @@ export class CodeViewController {
       return;
     }
 
-    await this.renderPreviewForText(doc.text, (generation) => generation === this.renderGeneration && this.doc === doc);
+    await this.renderPreviewForText(doc.text, (generation) => generation === this.renderGeneration && this.doc === doc && !this.scratchActive);
+    if (this.doc !== doc || this.scratchActive || this.mode !== "preview") return;
     const saved = this.scrollByPath.get(doc.path);
     const content = this.contentEl();
     if (content) content.scrollTop = saved?.top ?? 0;
@@ -625,11 +855,65 @@ export class CodeViewController {
     isCurrent: (generation: number) => boolean,
   ): Promise<void> {
     const generation = ++this.renderGeneration;
-    const rendered = await this.ensurePreviewRenderFor(text, generation, isCurrent);
+    // Frontmatter is a display concern of Preview only; everything downstream
+    // (cache key, fences, HTML) works on the display text.
+    const displayText = stripYamlFrontmatterForPreview(text);
+    const rendered = await this.ensurePreviewRenderFor(displayText, generation, isCurrent);
     if (rendered === null || !isCurrent(generation)) return;
     this.fences = rendered.fences;
+    for (const url of this.mermaidBlobUrls) {
+      URL.revokeObjectURL(url);
+      this.blobUrls.delete(url);
+    }
+    this.mermaidBlobUrls.clear();
     this.previewView.innerHTML = rendered.html;
     this.setupAssetObserver(generation);
+    void this.renderMermaidBlocks(rendered.fences, generation, isCurrent);
+  }
+
+  private async renderMermaidBlocks(
+    fences: string[], generation: number, isCurrent: (generation: number) => boolean,
+  ): Promise<void> {
+    const blocks = [...this.previewView.querySelectorAll<HTMLElement>("[data-code-mermaid]")].slice(0, 8);
+    if (blocks.length === 0) return;
+    try {
+      const { renderMermaidSvg } = await import("./mermaid-renderer");
+      for (const block of blocks) {
+        if (!isCurrent(generation) || !block.isConnected) return;
+        const source = fences[Number(block.dataset.codeMermaid)];
+        if (source === undefined) continue;
+        try {
+          const svg = await renderMermaidSvg(source);
+          if (!isCurrent(generation) || !block.isConnected) return;
+          const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+          this.blobUrls.add(url);
+          this.mermaidBlobUrls.add(url);
+          const image = document.createElement("img");
+          image.className = "i-code-mermaid-image";
+          image.alt = "Sơ đồ Mermaid";
+          image.onload = () => {
+            if (!isCurrent(generation) || !block.isConnected) return;
+            // Mermaid SVG often has width="100%"; keep its intrinsic width
+            // instead of stretching small diagrams across the whole reader.
+            if (image.naturalWidth > 0) image.style.width = `${image.naturalWidth}px`;
+            const pre = block.querySelector("pre");
+            if (pre) pre.hidden = true;
+          };
+          image.onerror = () => {
+            image.remove();
+            URL.revokeObjectURL(url);
+            this.blobUrls.delete(url);
+            this.mermaidBlobUrls.delete(url);
+          };
+          image.src = url;
+          block.append(image);
+        } catch {
+          // Invalid/unsupported/unsafe diagram: keep the selectable source.
+        }
+      }
+    } catch {
+      // Lazy import failure: preserve every original code block.
+    }
   }
 
   private async ensurePreviewRenderFor(
@@ -816,22 +1100,25 @@ export class CodeViewController {
   private revokeBlobs(): void {
     for (const url of this.blobUrls) URL.revokeObjectURL(url);
     this.blobUrls.clear();
+    this.mermaidBlobUrls.clear();
   }
 
   // ---- Scratch (T3) ----
 
   private enterScratch(): void {
+    this.bumpWrapped();
+    ++this.openGeneration;
+    this.openQueue = null;
     if (this.scratchActive) {
       this.focusReader();
       return;
     }
+    if (this.doc) this.saveScroll();
     const isNewScratch = !this.scratch;
     if (isNewScratch) this.scratch = { text: "", format: "md" };
     this.scratchActive = true;
     this.draftMode = "raw";
-    this.draftGeneration += 1;
     this.hideError();
-    this.saveStatus.hidden = true;
     this.editor.value = this.scratch!.text;
     if (isNewScratch) {
       this.savedCaret = { start: this.editor.value.length, end: this.editor.value.length };
@@ -856,17 +1143,28 @@ export class CodeViewController {
       } catch {
         // Selection restore is best-effort when the editor was just shown.
       }
+      this.editor.scrollTop = this.draftEditorScroll;
       return;
     }
     this.editor.hidden = true;
     this.previewView.hidden = false;
     await this.renderPreviewForText(scratch.text, (generation) => generation === this.renderGeneration && this.scratchActive);
+    if (this.scratchActive && this.draftMode === "preview") {
+      const content = this.contentEl();
+      if (content) content.scrollTop = this.draftPreviewScroll;
+    }
   }
 
   private setDraftMode(mode: CodeMode): void {
+    this.bumpWrapped();
     if (!this.scratch) return;
     if (mode === "preview" && this.scratch.format !== "md") return;
-    if (this.draftMode === "raw") this.syncDraftFromEditor();
+    if (this.draftMode === "raw") {
+      this.syncDraftFromEditor();
+      this.draftEditorScroll = this.editor.scrollTop;
+    } else {
+      this.draftPreviewScroll = this.contentEl()?.scrollTop ?? 0;
+    }
     this.draftMode = mode;
     const token = ++this.focusGeneration;
     void this.renderDoc().then(() => this.focusReaderSoon(token));
@@ -884,13 +1182,11 @@ export class CodeViewController {
   }
 
   private toggleModeCurrent(): void {
+    this.bumpWrapped();
     if (this.scratchActive) {
       if (this.scratch?.format !== "md") return;
       this.setDraftMode(this.draftMode === "raw" ? "preview" : "raw");
       return;
-    }
-    if (this.doc && isMarkdownName(this.doc.fileName)) {
-      this.setMode(this.mode === "raw" ? "preview" : "raw");
     }
   }
 
@@ -908,20 +1204,48 @@ export class CodeViewController {
     this.updateToolbar();
   }
 
-  private onRootKeydown(event: KeyboardEvent): void {
-    if (!event.ctrlKey || event.metaKey || event.altKey) return;
+  /**
+   * Ctrl-chord dispatcher for the Code view. main.ts calls this from the
+   * document-level keydown handler, so the chords work with focus anywhere
+   * inside Code — path input, reader, preview and the draft editor (keydown
+   * bubbles to document, per-element handlers would miss the editor).
+   * Returns true when the event is consumed. The quit dialog keeps the
+   * keyboard exclusive: nothing fires while its overlay is open.
+   */
+  public handleAppShortcut(event: KeyboardEvent): boolean {
+    if (!event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false;
+    if (this.root.querySelector(".i-code-quit-overlay")) return false;
     const key = event.key.toLowerCase();
     if (key === "s") {
       event.preventDefault();
       if (this.scratchActive) void this.saveDraft();
       else if (this.doc) this.showError("File gốc chỉ đọc: dùng Nháp để soạn rồi Lưu + copy path.");
-      return;
+      return true;
     }
     if (key === "e") {
-      if (document.activeElement === this.pathInput) return;
+      // The path input keeps Ctrl+E native-free but mode-untouched, as before.
+      if (document.activeElement === this.pathInput) return false;
       event.preventDefault();
       this.toggleModeCurrent();
+      return true;
     }
+    if (key === "o") {
+      event.preventDefault();
+      void this.pickFile();
+      return true;
+    }
+    if (key === "f") {
+      event.preventDefault();
+      this.pathInput.focus({ preventScroll: true });
+      this.pathInput.select();
+      return true;
+    }
+    if (key === "p") {
+      event.preventDefault();
+      this.enterScratch();
+      return true;
+    }
+    return false;
   }
 
   private usedDraftRefs(): string[] {
@@ -1019,6 +1343,13 @@ export class CodeViewController {
     const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
     const ref = `pasted-${++this.assetCounter}.${ext}`;
     const refText = `![ảnh](${ref})`;
+    const source = !fromPreview && this.draftMode === "raw" ? this.editor.value : this.scratch.text;
+    const startAt = !fromPreview && this.draftMode === "raw" ? this.editor.selectionStart : Math.min(this.savedCaret.start, source.length);
+    const endAt = !fromPreview && this.draftMode === "raw" ? this.editor.selectionEnd : Math.min(Math.max(this.savedCaret.end, startAt), source.length);
+    if (new TextEncoder().encode(source.slice(0, startAt) + refText + source.slice(endAt)).length > 2 * 1024 * 1024) {
+      this.showError("Nháp vượt quá giới hạn 2 MiB — rút gọn bớt rồi dán tiếp.");
+      return;
+    }
     // Reserve the reference at the captured selection synchronously, so a
     // slow decode can never land in a moved caret or a changed draft.
     if (!fromPreview && this.draftMode === "raw") {
@@ -1168,16 +1499,27 @@ export class CodeViewController {
       return false;
     } finally {
       this.savePending = false;
-      this.saveBtn.disabled = false;
       this.saveBtn.textContent = previousLabel ?? "Lưu + copy path";
+      this.updateToolbar();
     }
   }
 
   private showSavedPath(path: string, copied: boolean): void {
+    const generation = ++this.saveStatusGeneration;
     this.saveStatus.replaceChildren();
     const label = document.createElement("span");
+    if (this.successTimer !== null) window.clearTimeout(this.successTimer);
     const render = (isCopied: boolean) => {
-      label.textContent = isCopied ? `Đã lưu · Đã copy: ${path}` : `Đã lưu (chưa copy được path): ${path}`;
+      if (generation !== this.saveStatusGeneration) return;
+      label.textContent = isCopied ? "Đã lưu · Đã copy" : `Đã lưu (chưa copy được path): ${path}`;
+      if (isCopied) {
+        this.successTimer = window.setTimeout(() => {
+          if (generation !== this.saveStatusGeneration) return;
+          this.saveStatus.hidden = true;
+          this.saveStatus.replaceChildren();
+          this.successTimer = null;
+        }, 1500);
+      }
     };
     render(copied);
     this.saveStatus.append(label);
@@ -1250,72 +1592,5 @@ export class CodeViewController {
       cancelBtn.focus({ preventScroll: true });
     });
     return this.quitDialogPromise;
-  }
-
-  // ---- Recents ----
-
-  private addRecent(path: string, name: string): void {
-    const existing = this.recents.findIndex((entry) => entry.path === path);
-    if (existing >= 0) this.recents.splice(existing, 1);
-    this.recents.unshift({ path, name });
-    this.recents.length = Math.min(this.recents.length, 12);
-  }
-
-  private recentLabel(entry: RecentEntry): string {
-    const duplicates = this.recents.filter((other) => other.name === entry.name).length;
-    if (duplicates <= 1) return entry.name;
-    const parts = entry.path.split(/[\\/]/).filter(Boolean);
-    const parent = parts.length >= 2 ? parts[parts.length - 2] : "";
-    return parent ? `${entry.name} — ${parent}` : entry.name;
-  }
-
-  private toggleRecentsMenu(): void {
-    if (this.recentsMenu.hidden) this.openRecentsMenu();
-    else this.closeRecentsMenu(false);
-  }
-
-  private openRecentsMenu(): void {
-    if (this.recents.length === 0) return;
-    this.recentsMenu.replaceChildren(
-      ...this.recents.map((entry) => {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "i-code-recent-item";
-        item.setAttribute("role", "menuitem");
-        item.textContent = this.recentLabel(entry);
-        item.title = entry.path;
-        item.dataset.path = entry.path;
-        item.addEventListener("click", () => {
-          this.closeRecentsMenu(false);
-          this.pathInput.value = entry.path;
-          void this.openPath(entry.path, true);
-        });
-        return item;
-      }),
-    );
-    this.recentsMenu.hidden = false;
-    this.recentsMenu.querySelector<HTMLButtonElement>(".i-code-recent-item")?.focus({ preventScroll: true });
-  }
-
-  private closeRecentsMenu(returnFocus: boolean): void {
-    this.recentsMenu.hidden = true;
-    if (returnFocus) this.recentsBtn.focus({ preventScroll: true });
-  }
-
-  private onRecentsKeydown(event: KeyboardEvent): void {
-    const items = Array.from(this.recentsMenu.querySelectorAll<HTMLButtonElement>(".i-code-recent-item"));
-    if (items.length === 0) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      this.closeRecentsMenu(true);
-      return;
-    }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const current = items.indexOf(document.activeElement as HTMLButtonElement);
-    const delta = event.key === "ArrowDown" ? 1 : -1;
-    const next = items[(current + delta + items.length) % items.length];
-    next?.focus({ preventScroll: true });
   }
 }

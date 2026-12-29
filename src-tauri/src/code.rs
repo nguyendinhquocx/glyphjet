@@ -369,7 +369,7 @@ fn open_regular_file(path: &Path) -> Result<(File, PathBuf), String> {
         )
     }
     .map_err(|error| {
-        if error.code().0 as u32 == 2 {
+        if matches!(error.code().0 as u32, 2 | 3 | 0x8007_0002 | 0x8007_0003) {
             "not_found".to_string()
         } else {
             "read_failed".to_string()
@@ -417,6 +417,36 @@ fn read_capped(file: &mut File, cap: usize) -> Result<Vec<u8>, String> {
 }
 
 // ---- Internal operations (unit-tested) ----
+
+/// Resolve only explicit candidates without reading contents or replacing the
+/// active document capability. Unknown access errors fail closed: we cannot
+/// claim a unique match if another candidate could not be checked.
+fn resolve_wrapped_code_path_internal(candidates: &[String]) -> Result<String, String> {
+    if candidates.is_empty() || candidates.len() > 16 {
+        return Err("invalid_path".to_string());
+    }
+    let mut chosen: Option<(String, PathBuf)> = None;
+    for candidate in candidates {
+        if candidate.len() > 32_768 {
+            return Err("invalid_path".to_string());
+        }
+        let path = validate_local_path(candidate)?;
+        match open_regular_file(&path) {
+            Ok((_file, final_path)) => {
+                if let Some((_, existing)) = &chosen {
+                    if !existing.to_string_lossy().eq_ignore_ascii_case(&final_path.to_string_lossy()) {
+                        return Err("ambiguous_path".to_string());
+                    }
+                } else {
+                    chosen = Some((candidate.clone(), final_path));
+                }
+            }
+            Err(error) if error == "not_found" => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    chosen.map(|(path, _)| path).ok_or_else(|| "not_found".to_string())
+}
 
 fn open_code_source_internal(path_text: &str) -> Result<OpenedCode, String> {
     let path = validate_local_path(path_text)?;
@@ -760,6 +790,14 @@ fn export_draft_internal(base: &Path, request: &ExportRequest) -> Result<Exporte
 // ---- Commands ----
 
 #[tauri::command]
+pub async fn resolve_wrapped_code_path(candidates: Vec<String>) -> Result<String, String> {
+    match tauri::async_runtime::spawn_blocking(move || resolve_wrapped_code_path_internal(&candidates)).await {
+        Ok(result) => result,
+        Err(_) => Err("read_failed".to_string()),
+    }
+}
+
+#[tauri::command]
 pub async fn open_code_source(path: String) -> Result<OpenedCode, String> {
     match tauri::async_runtime::spawn_blocking(move || open_code_source_internal(&path)).await {
         Ok(result) => result,
@@ -1032,6 +1070,9 @@ mod tests {
         assert_eq!(opened.file_name, "hướng dẫn.md");
 
         let root_final = doc_roots().lock().unwrap().get(&opened.token).unwrap().clone();
+        let missing = root.join("missing.md").to_string_lossy().into_owned();
+        assert_eq!(resolve_wrapped_code_path_internal(&[missing, doc.to_string_lossy().into_owned()]), Ok(doc.to_string_lossy().into_owned()));
+        assert_eq!(doc_roots().lock().unwrap().get(&opened.token), Some(&root_final));
         let asset = read_asset_internal(&root_final, &Path::new("img/ok.png")).expect("read asset");
         assert_eq!(asset.mime, "image/png");
         assert!(!asset.data_base64.is_empty());
@@ -1057,6 +1098,23 @@ mod tests {
             );
         }
 
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn wrapped_path_resolution_requires_one_real_file() {
+        let base = unique_temp_dir("wrapped");
+        let plain = base.join("ab.md");
+        let spaced = base.join("a b.md");
+        fs::write(&plain, "plain").unwrap();
+        let a = plain.to_string_lossy().into_owned();
+        let b = spaced.to_string_lossy().into_owned();
+        assert_eq!(resolve_wrapped_code_path_internal(&[a.clone(), b.clone()]), Ok(a.clone()));
+        fs::write(&spaced, "spaced").unwrap();
+        assert_eq!(resolve_wrapped_code_path_internal(&[a.clone(), b]), Err("ambiguous_path".into()));
+        assert_eq!(resolve_wrapped_code_path_internal(&[a.clone(), a]), Ok(plain.to_string_lossy().into_owned()));
+        assert_eq!(resolve_wrapped_code_path_internal(&[]), Err("invalid_path".into()));
+        assert_eq!(resolve_wrapped_code_path_internal(&vec!["C:\\missing".into(); 17]), Err("invalid_path".into()));
         let _ = fs::remove_dir_all(&base);
     }
 

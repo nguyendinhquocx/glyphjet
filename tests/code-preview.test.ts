@@ -62,6 +62,16 @@ describe("Code Markdown preview safety", () => {
     expect(html).toContain("&lt;tag&gt;");
   });
 
+  it("marks Mermaid fences while retaining escaped source and copy", () => {
+    const source = "graph TD\n  A --> B\n";
+    const { html, fences } = render(`\`\`\`mermaid\n${source}\`\`\``);
+    expect(fences).toEqual([source]);
+    expect(html).toContain('data-code-mermaid="0"');
+    expect(html).toContain('data-code-copy="0"');
+    expect(html).toContain('A --&gt; B');
+    expect(render("```ts\nmermaid\n```").html).not.toContain("data-code-mermaid");
+  });
+
   it("adds slug ids to headings for in-page anchors", () => {
     const { html } = render("# Xin chào Việt");
     expect(html).toContain('id="xin-chao-viet"');
