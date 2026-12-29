@@ -590,6 +590,7 @@ fn scan_image_dests(text: &str) -> Vec<ImageDestRange> {
     out
 }
 
+#[cfg(test)]
 fn scan_image_refs(text: &str) -> Vec<String> {
     scan_image_dests(text).into_iter().map(|d| d.dest).collect()
 }
