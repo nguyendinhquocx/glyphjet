@@ -2,7 +2,7 @@
 
 # GlyphJet
 
-Emoji, symbols, kaomoji, SVG icons, a timer, and a PDF reader — in one small floating popup for Windows.
+Emoji, symbols, kaomoji, SVG icons, a timer, a PDF reader, and a code/Markdown reader — in one small floating popup for Windows.
 
 [![CI](https://github.com/nguyendinhquocx/glyphjet/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyendinhquocx/glyphjet/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-0.3.0-2ea44f.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
@@ -20,8 +20,9 @@ Press `Alt+;` anywhere, find what you need, copy it, and get back to work. **23,
 
 ## Features
 
-- **One popup, four views** — `PDF | Timer | Icons | Glyphs`, switched with `Ctrl+1/2/3/4` or by clicking. `Alt+;` toggles the popup from anywhere.
+- **One popup, five views** — `Code | PDF | Timer | Icons | Glyphs`, switched with `Ctrl+1/2/3/4/5` or by clicking. `Alt+;` toggles the popup from anywhere.
 - **PDF reader** — open a file with the `Mở file` button or drag-and-drop a `.pdf` onto the popup from any view. Continuous scrolling with a fit-width default; zoom with `Ctrl+wheel` or the `−` / `Fit` / `+` buttons; `←/→` jump pages. Text is selectable and copyable natively. Progress — page, scroll position, and zoom — is remembered per file for the last 12 files, across restarts. PDFs are read locally; nothing is uploaded.
+- **Code reader** — open a local code/Markdown file by typing or pasting a path (multiline paths are re-joined on `Enter`; ambiguous matches fail loudly instead of opening the wrong file). Markdown renders with image previews and Mermaid diagrams (rendered locally, no network); YAML frontmatter is hidden in preview. Source files are read-only — edits happen in a separate draft (Nháp) that supports pasting screenshots, and `Lưu + copy path` saves a **new** `.md` file and copies its absolute path. `Ctrl+O` file picker, `Ctrl+F` focus path, `Ctrl+P` draft, `Ctrl+E` preview toggle, `Ctrl+S` save.
 - **Search that understands Vietnamese** — the same algorithm as [icon.quoc.app](https://icon.quoc.app): diacritics optional (`hình tròn` = `hinh tron`), phrase map (`trai tim` → heart, `mui ten` → arrow), typo tolerance (`haert` → heart), English synonyms, and exact matching when you paste a symbol like `→`.
 - **Glyphs** — 1,895 emoji, 3,091 Unicode symbols, and 9,884 kaomoji. Browse by category with `Prev / Page x/y / Next` in the header, or search across all three at once.
 - **Icons** — 8,998 SVG icons: Tabler (5,093, outline + filled) and Material Symbols outlined (3,905), filterable by source. Click or press `Enter` to copy SVG code to the clipboard; Tabler outline copies at stroke-width 1, 32 px. Press `i` on an icon for its modal — variant switcher plus stroke/size sliders where the variant supports them.
@@ -69,14 +70,16 @@ Press `Alt+;` anywhere, find what you need, copy it, and get back to work. **23,
 
 Download the MSI or NSIS installer for Windows 11 (64-bit) from the **[Releases](https://github.com/nguyendinhquocx/glyphjet/releases)** page and run it. WebView2 is preinstalled on Windows 11.
 
-After installing, press `Alt+;` — the popup opens on the Timer (first press of `Space` starts it). Start typing any letter to jump straight into the picker you used last (Glyphs or Icons); switch views any time with `Ctrl+1/2/3/4` (`PDF`, `Timer`, `Icons`, `Glyphs`), or drop a PDF file onto the popup to open it in the PDF view.
+After installing, press `Alt+;` — the popup opens on the Timer (first press of `Space` starts it). Start typing any letter to jump straight into the picker you used last (Glyphs or Icons); switch views any time with `Ctrl+1/2/3/4/5` (`Code`, `PDF`, `Timer`, `Icons`, `Glyphs`), or drop a PDF file onto the popup to open it in the PDF view.
 
 ## Keyboard shortcuts
 
 | Action | Shortcut |
 |---|---|
 | Toggle popup | `Alt+;` (default) |
-| Switch view | `Ctrl+1` PDF · `Ctrl+2` Timer · `Ctrl+3` Icons · `Ctrl+4` Glyphs |
+| Switch view | `Ctrl+1` Code · `Ctrl+2` PDF · `Ctrl+3` Timer · `Ctrl+4` Icons · `Ctrl+5` Glyphs |
+| Code: open file | Type/paste a path + `Enter`, `Ctrl+O` picker, `Ctrl+F` focus path |
+| Code: draft | `Ctrl+P` draft · `Ctrl+E` Xem/Viết · `Ctrl+S` save + copy path |
 | Run / pause / resume timer | `Space` (in Timer) |
 | Reset timer | `Delete` (in Timer) |
 | Copy focused item | Click, or `Enter` — in a search box, `Enter` copies the first result |
