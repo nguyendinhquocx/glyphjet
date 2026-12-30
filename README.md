@@ -5,7 +5,7 @@
 Emoji, symbols, kaomoji, SVG icons, a timer, a PDF reader, and a code/Markdown reader — in one small floating popup for Windows.
 
 [![CI](https://github.com/nguyendinhquocx/glyphjet/actions/workflows/ci.yml/badge.svg)](https://github.com/nguyendinhquocx/glyphjet/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.3.0-2ea44f.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
+[![Version](https://img.shields.io/badge/version-0.4.0-2ea44f.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform: Windows 11](https://img.shields.io/badge/Platform-Windows%2011-0078D4.svg)](https://github.com/nguyendinhquocx/glyphjet/releases)
 [![Built with Tauri](https://img.shields.io/badge/Built%20with-Tauri%20v2-FFC131.svg)](https://v2.tauri.app)
@@ -15,7 +15,7 @@ Emoji, symbols, kaomoji, SVG icons, a timer, a PDF reader, and a code/Markdown r
 Press `Alt+;` anywhere, find what you need, copy it, and get back to work. **23,868 items** — 14,870 glyphs and 8,998 SVG icons — bundled locally. No network, no account, no telemetry.
 
 <p align="center">
-  <img src="docs/screenshots/release-0.2.0/demo-timer-search.gif" width="640" alt="GlyphJet: open with Alt+;, start the timer with Space, switch to Glyphs and search “trai tim”" />
+  <img src="docs/screenshots/release-0.4.0/demo-five-views.gif" width="640" alt="GlyphJet demo: Code view with a Mermaid diagram, PDF reader, Timer, Icons search for robot, and Glyphs search for trai tim" />
 </p>
 
 ## Features
@@ -33,6 +33,18 @@ Press `Alt+;` anywhere, find what you need, copy it, and get back to work. **23,
 ## Screenshots
 
 <table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/release-0.4.0/code-view.png" alt="Code view: Markdown preview with a fenced code block and a Mermaid flowchart rendered full-width" />
+      <br />
+      <sub><b>Code</b> — local Markdown/code reader with rendered preview, Mermaid diagrams, and a RAM draft that saves a new file.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/release-0.4.0/pdf-view.png" alt="PDF view: a two-page document rendered in the popup with continuous scrolling" />
+      <br />
+      <sub><b>PDF</b> — continuous reader, per-file progress remembered across restarts.</sub>
+    </td>
+  </tr>
   <tr>
     <td width="50%">
       <img src="docs/screenshots/release-0.2.0/icons-search-robot.png" alt="Icons view: search results for “robot” with source filters" />
@@ -136,7 +148,7 @@ scripts/      sync_data.py, sync_icons.py, build_taxonomy.py, bench-search.mjs
 tests/        search + taxonomy regression (Vitest)
 ```
 
-The Rust shell owns the global hotkey, spotlight window, clipboard, tray, and settings persistence; the frontend renders the PDF reader, Timer, Icons, and Glyphs in WebView2. The PDF view lazy-loads [pdf.js](https://github.com/mozilla/pdf.js) on first use and keeps the document bytes in Rust memory. Glyph search is a FlexSearch index with Vietnamese phrase folding, a bounded synonym map, and an exact-glyph fast path — built at startup and queried per keystroke. The Icons index loads lazily on first entering the Icons view, so cold start stays fast.
+The Rust shell owns the global hotkey, spotlight window, clipboard, tray, and settings persistence; the frontend renders the Code reader, PDF reader, Timer, Icons, and Glyphs in WebView2. The Code view lazy-loads markdown-it and Mermaid (pinned, strict security level, sanitized SVG shown as a blob image — the CSP never allows remote images), and validates wrapped clipboard paths through a narrow Rust command before opening anything. The PDF view lazy-loads [pdf.js](https://github.com/mozilla/pdf.js) on first use and keeps the document bytes in Rust memory. Glyph search is a FlexSearch index with Vietnamese phrase folding, a bounded synonym map, and an exact-glyph fast path — built at startup and queried per keystroke. The Icons index loads lazily on first entering the Icons view, so cold start stays fast.
 
 ## Data and credits
 
